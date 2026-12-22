@@ -1,12 +1,10 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "DiagramPass.h"
 #include "GameFramework/Actor.h"
 #include "GeodesicFan.h"
 #include "GeodesicDiagram.generated.h"
-
-class ULineBatchComponent;
-class UStaticMeshComponent;
 
 /**
  * Vista externa del trazado: horizonte, disco, órbitas ecuatoriales del fotón y un abanico
@@ -37,15 +35,9 @@ public:
 
 private:
 	void Rebuild();
-	void DrawCircle(double CoordinateRadius, double Height, const FLinearColor& Color, float Thickness);
-	void DrawHorizon();
-	void DrawObserver();
-
-	UPROPERTY()
-	TObjectPtr<ULineBatchComponent> Lines;
-
-	UPROPERTY()
-	TObjectPtr<UStaticMeshComponent> Horizon;
+	void AddLine(TArray<FBlackHoleLine>& Lines, const FVector3d& Start, const FVector3d& End, const FLinearColor& Color, float HalfWidth) const;
+	void AddCircle(TArray<FBlackHoleLine>& Lines, double CoordinateRadius, double Height, const FLinearColor& Color, float HalfWidth) const;
+	void AddObserver(TArray<FBlackHoleLine>& Lines) const;
 
 	KerrGeodesic::FObserver Observer;
 	KerrGeodesic::FFanSettings Settings;

@@ -106,9 +106,9 @@ void ABlackHoleOrbitPawn::SetDiagramMode(bool bEnabled)
 	{
 		Diagram->Destroy();
 		Diagram = nullptr;
+		GetWorld()->GetSubsystem<UBlackHoleSubsystem>()->SetDiagram(nullptr);
 		Orbit = ObserverOrbit;
 	}
-	GetWorld()->GetSubsystem<UBlackHoleSubsystem>()->SetTraceEnabled(!bEnabled);
 	ApplyOrbit();
 }
 

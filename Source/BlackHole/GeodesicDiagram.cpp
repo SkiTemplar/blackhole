@@ -3,27 +3,23 @@
 #include "Algo/Count.h"
 #include "BlackHoleCoordinates.h"
 #include "BlackHoleSubsystem.h"
-#include "Components/LineBatchComponent.h"
-#include "Components/StaticMeshComponent.h"
-#include "Engine/StaticMesh.h"
+#include "Components/SceneComponent.h"
 #include "Engine/World.h"
 #include "KerrPhysics.h"
-#include "UObject/ConstructorHelpers.h"
 
 using KerrGeodesic::EFate;
 
 namespace
 {
-	constexpr float RayThickness = 12.0f;
-	constexpr float GuideThickness = 8.0f;
-	constexpr double EngineSphereRadius = 50.0; // cm
+	constexpr float RayHalfWidth = 5.0f;
+	constexpr float GuideHalfWidth = 3.0f;
 	constexpr double FanLateralExtent = 12.0;   // Alcance lateral del abanico a la altura del agujero, en M.
 
 	const FLinearColor HorizonRayColor(1.0f, 0.06f, 0.05f);
-	const FLinearColor DiskRayColor(1.0f, 0.55f, 0.08f);
+	const FLinearColor DiskRayColor(1.0f, 0.26f, 0.015f);
 	const FLinearColor SkyRayColor(0.12f, 0.42f, 1.0f);
 	const FLinearColor HorizonGridColor(0.22f, 0.22f, 0.25f);
-	const FLinearColor DiskGuideColor(0.26f, 0.14f, 0.045f);
+	const FLinearColor DiskGuideColor(0.22f, 0.08f, 0.015f);
 	const FLinearColor PhotonOrbitColor(0.10f, 0.65f, 0.35f);
 	const FLinearColor ObserverColor(0.9f, 0.9f, 0.9f);
 
@@ -43,16 +39,6 @@ AGeodesicDiagram::AGeodesicDiagram()
 {
 	PrimaryActorTick.bCanEverTick = true;
 	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
-
-	Lines = CreateDefaultSubobject<ULineBatchComponent>(TEXT("Lines"));
-	Lines->SetupAttachment(RootComponent);
-
-	// Sin luces en el nivel, el material por defecto se ve negro: justo lo que es un horizonte.
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> Sphere(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
-	Horizon = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Horizon"));
-	Horizon->SetupAttachment(RootComponent);
-	Horizon->SetStaticMesh(Sphere.Object);
-	Horizon->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 }
 
 void AGeodesicDiagram::SetObserver(const KerrGeodesic::FObserver& InObserver, double InMaxHalfAngle)
@@ -94,72 +80,75 @@ void AGeodesicDiagram::Tick(float DeltaTime)
 
 void AGeodesicDiagram::Rebuild()
 {
-	Lines->Flush();
 	Paths = KerrGeodesic::TraceFan(Observer, Settings);
 
-	TArray<FBatchedLine> Segments;
+	const TSharedRef<FBlackHoleDiagram, ESPMode::ThreadSafe> Diagram = MakeShared<FBlackHoleDiagram, ESPMode::ThreadSafe>();
+	TArray<FBlackHoleLine>& Lines = Diagram->Lines;
 	for (const KerrGeodesic::FPath& Path : Paths)
 	{
 		const FLinearColor Color = RayColor(Path.Fate);
 		for (int32 I = 1; I < Path.Points.Num(); ++I)
 		{
-			Segments.Emplace(BlackHoleCoordinates::PositionToUnreal(Path.Points[I - 1]),
-				BlackHoleCoordinates::PositionToUnreal(Path.Points[I]), Color, 0.0f, RayThickness, uint8(SDPG_World));
+			AddLine(Lines, Path.Points[I - 1], Path.Points[I], Color, RayHalfWidth);
 		}
 	}
-	Lines->DrawLines(Segments);
 
-	DrawHorizon();
-	DrawObserver();
-	DrawCircle(Kerr::PhotonOrbitRadius(Settings.Spin), 0.0, PhotonOrbitColor, GuideThickness);
-	DrawCircle(Kerr::PhotonOrbitRadius(-Settings.Spin), 0.0, PhotonOrbitColor, GuideThickness);
+	AddObserver(Lines);
+	AddCircle(Lines, Kerr::PhotonOrbitRadius(Settings.Spin), 0.0, PhotonOrbitColor, GuideHalfWidth);
+	AddCircle(Lines, Kerr::PhotonOrbitRadius(-Settings.Spin), 0.0, PhotonOrbitColor, GuideHalfWidth);
 	if (Settings.DiskOuterRadius > 0.0)
 	{
 		constexpr int32 NumRings = 14;
 		const double Inner = Kerr::IscoRadius(Settings.Spin);
 		for (int32 I = 0; I <= NumRings; ++I)
 		{
-			DrawCircle(FMath::Lerp(Inner, Settings.DiskOuterRadius, double(I) / NumRings), 0.0, DiskGuideColor, GuideThickness);
+			AddCircle(Lines, FMath::Lerp(Inner, Settings.DiskOuterRadius, double(I) / NumRings), 0.0, DiskGuideColor, GuideHalfWidth);
 		}
 	}
-}
-
-void AGeodesicDiagram::DrawCircle(double CoordinateRadius, double Height, const FLinearColor& Color, float Thickness)
-{
-	// r constante es un esferoide achatado en Kerr-Schild: rho = sqrt(r^2 + a^2) sen(theta), z = r cos(theta).
-	constexpr int32 NumSegments = 128;
-	const double SinTheta = FMath::Sqrt(FMath::Max(0.0, 1.0 - FMath::Square(Height / CoordinateRadius)));
-	const double Rho = FMath::Sqrt(FMath::Square(CoordinateRadius) + FMath::Square(Settings.Spin)) * SinTheta;
-	TArray<FBatchedLine> Segments;
-	for (int32 I = 0; I < NumSegments; ++I)
-	{
-		const auto PointAt = [Rho, Height](int32 Index)
-		{
-			const double Phi = 2.0 * UE_DOUBLE_PI * Index / NumSegments;
-			return BlackHoleCoordinates::PositionToUnreal(
-				FVector3d(Rho * FMath::Cos(Phi), Rho * FMath::Sin(Phi), Height));
-		};
-		Segments.Emplace(PointAt(I), PointAt(I + 1), Color, 0.0f, Thickness, uint8(SDPG_World));
-	}
-	Lines->DrawLines(Segments);
-}
-
-void AGeodesicDiagram::DrawHorizon()
-{
-	const double R = Kerr::HorizonRadius(Settings.Spin);
-	const double Equatorial = FMath::Sqrt(R * R + FMath::Square(Settings.Spin));
-	const double Scale = BlackHoleCoordinates::UnrealUnitsPerM / EngineSphereRadius;
-	Horizon->SetRelativeScale3D(FVector(Equatorial, Equatorial, R) * Scale);
 
 	// Paralelos algo por encima de la superficie: dan volumen a una bola completamente negra.
+	const double HorizonR = Kerr::HorizonRadius(Settings.Spin);
 	constexpr int32 NumParallels = 9;
 	for (int32 I = 1; I < NumParallels; ++I)
 	{
-		DrawCircle(1.01 * R, R * FMath::Cos(UE_DOUBLE_PI * I / NumParallels), HorizonGridColor, 0.5f * GuideThickness);
+		AddCircle(Lines, 1.01 * HorizonR, HorizonR * FMath::Cos(UE_DOUBLE_PI * I / NumParallels),
+			HorizonGridColor, 0.5f * GuideHalfWidth);
+	}
+	const double Equatorial = FMath::Sqrt(HorizonR * HorizonR + FMath::Square(Settings.Spin));
+	Diagram->HorizonAxes = FVector3f(FVector3d(Equatorial, Equatorial, HorizonR) * BlackHoleCoordinates::UnrealUnitsPerM);
+
+	GetWorld()->GetSubsystem<UBlackHoleSubsystem>()->SetDiagram(Diagram);
+}
+
+void AGeodesicDiagram::AddLine(TArray<FBlackHoleLine>& Lines, const FVector3d& Start, const FVector3d& End,
+	const FLinearColor& Color, float HalfWidth) const
+{
+	FBlackHoleLine& Line = Lines.AddDefaulted_GetRef();
+	Line.Start = FVector3f(BlackHoleCoordinates::PositionToUnreal(Start));
+	Line.End = FVector3f(BlackHoleCoordinates::PositionToUnreal(End));
+	Line.Color = Color;
+	Line.HalfWidth = HalfWidth;
+}
+
+void AGeodesicDiagram::AddCircle(TArray<FBlackHoleLine>& Lines, double CoordinateRadius, double Height,
+	const FLinearColor& Color, float HalfWidth) const
+{
+	// r constante es un esferoide achatado en Kerr-Schild: rho = sqrt(r^2 + a^2) sen(theta), z = r cos(theta).
+	constexpr int32 NumSegments = 192;
+	const double SinTheta = FMath::Sqrt(FMath::Max(0.0, 1.0 - FMath::Square(Height / CoordinateRadius)));
+	const double Rho = FMath::Sqrt(FMath::Square(CoordinateRadius) + FMath::Square(Settings.Spin)) * SinTheta;
+	const auto PointAt = [Rho, Height](int32 Index)
+	{
+		const double Phi = 2.0 * UE_DOUBLE_PI * Index / NumSegments;
+		return FVector3d(Rho * FMath::Cos(Phi), Rho * FMath::Sin(Phi), Height);
+	};
+	for (int32 I = 0; I < NumSegments; ++I)
+	{
+		AddLine(Lines, PointAt(I), PointAt(I + 1), Color, HalfWidth);
 	}
 }
 
-void AGeodesicDiagram::DrawObserver()
+void AGeodesicDiagram::AddObserver(TArray<FBlackHoleLine>& Lines) const
 {
 	constexpr double Size = 1.5;
 	const FVector3d Tip = KerrGeodesic::MakeStaticTetrad(
@@ -171,9 +160,7 @@ void AGeodesicDiagram::DrawObserver()
 	};
 	for (int32 I = 0; I < 4; ++I)
 	{
-		const FVector Corner = BlackHoleCoordinates::PositionToUnreal(Corners[I]);
-		Lines->DrawLine(BlackHoleCoordinates::PositionToUnreal(Tip), Corner, ObserverColor, uint8(SDPG_World), GuideThickness, 0.0f);
-		Lines->DrawLine(Corner, BlackHoleCoordinates::PositionToUnreal(Corners[(I + 1) % 4]),
-			ObserverColor, uint8(SDPG_World), GuideThickness, 0.0f);
+		AddLine(Lines, Tip, Corners[I], ObserverColor, GuideHalfWidth);
+		AddLine(Lines, Corners[I], Corners[(I + 1) % 4], ObserverColor, GuideHalfWidth);
 	}
 }

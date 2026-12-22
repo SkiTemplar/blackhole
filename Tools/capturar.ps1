@@ -18,7 +18,7 @@ if (Test-Path $ruta) { Remove-Item $ruta }
 $panel = if ($ConPanel) { ' ui' } else { '' }
 $ordenes = "DisableAllScreenMessages, bh.Capture $($ruta -replace '\\', '/') $Fotogramas$panel quit"
 if ($Parametros) { $ordenes = "bh.Set $Parametros, $ordenes" }
-$log = Join-Path $ProjectRoot 'Saved\Logs\captura.log'
+$log = Join-Path $ProjectRoot "Saved\Logs\captura_$([IO.Path]::GetFileNameWithoutExtension($ruta)).log"
 
 $programa = if ($Ejecutable) { $Ejecutable } else { $Editor }
 $inicio = if ($Ejecutable) { @() } else { @("`"$UProject`"", '-game') }

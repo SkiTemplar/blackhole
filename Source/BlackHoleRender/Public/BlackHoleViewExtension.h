@@ -2,6 +2,7 @@
 
 #include "BlackHoleParams.h"
 #include "CoreMinimal.h"
+#include "DiagramPass.h"
 #include "RendererInterface.h"
 #include "SceneViewExtension.h"
 
@@ -21,6 +22,7 @@ struct FBlackHoleFrame
 	float SimulationTime = 0.0f;
 	float ReferenceLogLuminance = 0.0f;
 	TSharedPtr<const TArray<float>, ESPMode::ThreadSafe> DiskTemperatures;
+	FBlackHoleDiagramPtr Diagram; // Si existe, se pinta en lugar del trazado.
 	bool bValid = false;
 	bool bResetHistory = true;
 };
@@ -38,8 +40,8 @@ public:
 
 	FBlackHoleViewExtension(const FAutoRegister& AutoRegister, UWorld* InWorld);
 
-	/** Llamar desde el hilo de juego. Con bInEnabled a false se ve la escena de Unreal. */
-	void SetState(const FBlackHoleParams& InParams, double InSimulationTime, bool bInEnabled);
+	/** Llamar desde el hilo de juego. Si InDiagram no es nulo, se pinta esa vista en lugar del trazado. */
+	void SetState(const FBlackHoleParams& InParams, double InSimulationTime, FBlackHoleDiagramPtr InDiagram);
 
 	/** Muestras por píxel acumuladas en el último fotograma. */
 	int32 GetAccumulatedSamples() const { return AccumulatedSamples.load(std::memory_order_relaxed); }
@@ -59,7 +61,7 @@ private:
 	FBlackHoleParams LastParams;
 	TSharedPtr<const TArray<float>, ESPMode::ThreadSafe> DiskTemperatures;
 	bool bHasLastFrame = false;
-	bool bEnabled = true;
+	FBlackHoleDiagramPtr Diagram;
 
 	// Hilo de render.
 	FBlackHoleFrame Frame;

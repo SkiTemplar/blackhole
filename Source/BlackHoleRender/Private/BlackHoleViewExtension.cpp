@@ -121,10 +121,10 @@ FBlackHoleViewExtension::FBlackHoleViewExtension(const FAutoRegister& AutoRegist
 {
 }
 
-void FBlackHoleViewExtension::SetState(const FBlackHoleParams& InParams, double InSimulationTime, bool bInEnabled)
+void FBlackHoleViewExtension::SetState(const FBlackHoleParams& InParams, double InSimulationTime, FBlackHoleDiagramPtr InDiagram)
 {
 	check(IsInGameThread());
-	bEnabled = bInEnabled;
+	Diagram = MoveTemp(InDiagram);
 	Params = InParams.Sanitized();
 	SimulationTime = InSimulationTime;
 }
@@ -144,7 +144,8 @@ void FBlackHoleViewExtension::SetupView(FSceneViewFamily& InViewFamily, FSceneVi
 	NewFrame.Params = Params;
 	NewFrame.DiskTemperatures = DiskTemperatures;
 	NewFrame.SimulationTime = float(FMath::Fmod(SimulationTime, TurbulenceCycle) + TurbulenceCycle);
-	NewFrame.bValid = bEnabled && Position.Length() >= MinCameraRadius;
+	NewFrame.Diagram = Diagram;
+	NewFrame.bValid = !Diagram && Position.Length() >= MinCameraRadius;
 	NewFrame.bResetHistory = !bHasLastFrame || Params != LastParams || !ViewProjection.Equals(LastViewProjection, 1e-6);
 
 	if (NewFrame.bValid)
@@ -195,6 +196,20 @@ void FBlackHoleViewExtension::SubscribeToPostProcessingPass(EPostProcessingPass 
 FScreenPassTexture FBlackHoleViewExtension::Render_RenderThread(FRDGBuilder& GraphBuilder, const FSceneView& View,
 	const FPostProcessMaterialInputs& Inputs)
 {
+	if (Frame.Diagram)
+	{
+		RDG_EVENT_SCOPE(GraphBuilder, "BlackHole Diagram");
+		const FScreenPassTexture Input = FScreenPassTexture::CopyFromSlice(
+			GraphBuilder, Inputs.GetInput(EPostProcessMaterialInput::SceneColor));
+		FScreenPassRenderTarget DiagramOutput = Inputs.OverrideOutput;
+		if (!DiagramOutput.IsValid())
+		{
+			DiagramOutput = FScreenPassRenderTarget::CreateFromInput(
+				GraphBuilder, Input, ERenderTargetLoadAction::ENoAction, TEXT("BlackHole.Diagram"));
+		}
+		AddBlackHoleDiagramPass(GraphBuilder, View, *Frame.Diagram, DiagramOutput);
+		return FScreenPassTexture(DiagramOutput);
+	}
 	if (!Frame.bValid)
 	{
 		return Inputs.ReturnUntouchedSceneColorForPostProcessing(GraphBuilder);

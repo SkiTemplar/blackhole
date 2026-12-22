@@ -1,0 +1,127 @@
+// Líneas de la vista de geodésicas: un quad por segmento y cobertura analítica por píxel.
+// No dependen del antialiasing del motor, y el horizonte las tapa de forma exacta.
+
+#include "/Engine/Public/Platform.ush"
+#include "/Engine/Private/Common.ush"
+
+struct FBlackHoleLine
+{
+	float3 Start;
+	float HalfWidth; // En unidades de mundo.
+	float3 End;
+	float Padding;
+	float4 Color;
+};
+
+StructuredBuffer<FBlackHoleLine> LineBuffer;
+float4x4 WorldToClip;
+float3 CameraWorldPosition;
+float3 HorizonAxes;
+float2 ViewportMin;
+float2 ViewportSize;
+float PixelsPerUnitAtDepthOne;
+
+static const float NearDepth = 1.0f;
+static const float MinHalfWidthPixels = 0.6f;
+
+struct FLineVaryings
+{
+	nointerpolation float4 EndsPixels : TEXCOORD0; // Extremos en píxeles.
+	nointerpolation float4 WidthsAndDepths : TEXCOORD1;
+	nointerpolation float3 Start : TEXCOORD2;
+	nointerpolation float3 End : TEXCOORD3;
+	nointerpolation float4 Color : TEXCOORD4;
+};
+
+float2 ClipToPixels(float4 Clip)
+{
+	return (Clip.xy / Clip.w * float2(0.5f, -0.5f) + 0.5f) * ViewportSize;
+}
+
+void MainVS(uint VertexId : SV_VertexID, uint InstanceId : SV_InstanceID,
+	out FLineVaryings Out, out float4 OutPosition : SV_POSITION)
+{
+	const FBlackHoleLine Segment = LineBuffer[InstanceId];
+	Out = (FLineVaryings)0;
+	OutPosition = float4(2.0f, 2.0f, 0.5f, 1.0f); // Fuera de pantalla.
+
+	float3 Start = Segment.Start;
+	float3 End = Segment.End;
+	float4 ClipStart = mul(float4(Start, 1.0f), WorldToClip);
+	float4 ClipEnd = mul(float4(End, 1.0f), WorldToClip);
+	if (max(ClipStart.w, ClipEnd.w) <= NearDepth)
+	{
+		return;
+	}
+	const float T = (NearDepth - ClipStart.w) / (abs(ClipEnd.w - ClipStart.w) > 1e-6f ? ClipEnd.w - ClipStart.w : 1e-6f);
+	if (ClipStart.w < NearDepth)
+	{
+		Start = lerp(Start, End, T);
+		ClipStart = lerp(ClipStart, ClipEnd, T);
+	}
+	else if (ClipEnd.w < NearDepth)
+	{
+		End = lerp(Start, End, T);
+		ClipEnd = lerp(ClipStart, ClipEnd, T);
+	}
+
+	const float2 A = ClipToPixels(ClipStart);
+	const float2 B = ClipToPixels(ClipEnd);
+	const float2 Widths = Segment.HalfWidth * PixelsPerUnitAtDepthOne / float2(ClipStart.w, ClipEnd.w);
+	const float2 Along = B - A;
+	const float Length = length(Along);
+	const float2 Direction = Length > 1e-4f ? Along / Length : float2(1.0f, 0.0f);
+	const float2 Normal = float2(-Direction.y, Direction.x);
+
+	// Dos triángulos: 0 1 2, 2 1 3.
+	const uint Corner = VertexId < 3 ? VertexId : (VertexId == 3 ? 2 : (VertexId == 4 ? 1 : 3));
+	const bool bAtEnd = (Corner & 1) != 0;
+	const float Side = (Corner & 2) != 0 ? 1.0f : -1.0f;
+	const float Extent = max(max(Widths.x, Widths.y), MinHalfWidthPixels) + 1.0f;
+	const float2 Pixel = (bAtEnd ? B + Direction * Extent : A - Direction * Extent) + Normal * Side * Extent;
+
+	Out.EndsPixels = float4(A, B);
+	Out.WidthsAndDepths = float4(Widths, ClipStart.w, ClipEnd.w);
+	Out.Start = Start;
+	Out.End = End;
+	Out.Color = Segment.Color;
+	const float2 Ndc = (Pixel / ViewportSize - 0.5f) * float2(2.0f, -2.0f);
+	OutPosition = float4(Ndc, 0.5f, 1.0f);
+}
+
+/** 0 si el horizonte, un esferoide centrado en el origen, tapa el punto; 1 si no. */
+float HorizonVisibility(float3 Position)
+{
+	const float3 O = CameraWorldPosition / HorizonAxes;
+	const float3 D = (Position - CameraWorldPosition) / HorizonAxes;
+	const float A = dot(D, D);
+	const float B = dot(O, D);
+	const float C = dot(O, O) - 1.0f;
+	// Distancia al cuadrado de la recta al centro, en radios: menor que 1 es dentro de la silueta.
+	const float Miss = dot(O, O) - B * B / A;
+	const float Edge = max(fwidth(Miss), 1e-5f);
+	const float Outside = saturate((Miss - 1.0f) / Edge + 0.5f);
+	const float Entry = (-B - sqrt(max(B * B - A * C, 0.0f))) / A;
+	return Entry < 0.999f ? Outside : 1.0f;
+}
+
+void MainPS(in FLineVaryings In, in float4 SvPosition : SV_POSITION, out float4 OutColor : SV_Target0)
+{
+	const float2 Pixel = SvPosition.xy - ViewportMin;
+	const float2 A = In.EndsPixels.xy;
+	const float2 Along = In.EndsPixels.zw - A;
+	const float T = saturate(dot(Pixel - A, Along) / max(dot(Along, Along), 1e-6f));
+	const float Distance = length(Pixel - (A + Along * T));
+
+	const float Width = lerp(In.WidthsAndDepths.x, In.WidthsAndDepths.y, T);
+	const float Drawn = max(Width, MinHalfWidthPixels);
+	// Las líneas más finas que el mínimo se atenúan en vez de adelgazar, para que no parpadeen.
+	const float Coverage = saturate(Drawn + 0.5f - Distance) * saturate(Width / Drawn);
+
+	// Corrección de perspectiva: lo que es lineal en pantalla es 1/w.
+	const float2 InvDepth = 1.0f / In.WidthsAndDepths.zw;
+	const float WorldT = T * InvDepth.y / lerp(InvDepth.x, InvDepth.y, T);
+	const float Visibility = HorizonVisibility(lerp(In.Start, In.End, WorldT));
+
+	OutColor = float4(In.Color.rgb * (Coverage * Visibility * View.PreExposure), 1.0f);
+}

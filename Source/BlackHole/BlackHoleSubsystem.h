@@ -2,6 +2,7 @@
 
 #include "BlackHoleParams.h"
 #include "CoreMinimal.h"
+#include "DiagramPass.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "BlackHoleSubsystem.generated.h"
 
@@ -22,8 +23,8 @@ public:
 	const FBlackHoleParams& GetParams() const { return Params; }
 	void SetParams(const FBlackHoleParams& InParams);
 
-	/** Activa el trazado a pantalla completa; sin él se ve la escena de Unreal. */
-	void SetTraceEnabled(bool bEnabled) { bTraceEnabled = bEnabled; }
+	/** Sustituye el trazado por la vista de geodésicas; nullptr vuelve al trazado. */
+	void SetDiagram(FBlackHoleDiagramPtr InDiagram) { Diagram = MoveTemp(InDiagram); }
 
 	/** Tiempo de simulación en unidades de G M / c^3. */
 	double GetSimulationTime() const { return SimulationTime; }
@@ -48,7 +49,7 @@ private:
 
 	FBlackHoleParams Params;
 	double SimulationTime = 0.0;
-	bool bTraceEnabled = true;
+	FBlackHoleDiagramPtr Diagram;
 	TSharedPtr<FBlackHoleViewExtension, ESPMode::ThreadSafe> ViewExtension;
 	TOptional<FCapture> Capture;
 };
