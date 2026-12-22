@@ -25,6 +25,7 @@ protected:
 
 private:
 	void TogglePanel();
+	void ToggleDiagram();
 	void TogglePause();
 	void SaveCapture();
 

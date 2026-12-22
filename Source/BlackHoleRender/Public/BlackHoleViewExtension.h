@@ -28,19 +28,18 @@ struct FBlackHoleFrame
 /**
  * Sustituye el color HDR de la escena por el trazado de geodésicas de Kerr, después
  * del motion blur y antes del bloom y del tonemapper. El agujero está en el origen del
- * mundo, con el eje de giro en +Z; UnrealUnitsPerM fija la escala. Pensada para una
+ * mundo, con el eje de giro en +Z; la escala está en BlackHoleCoordinates.h. Pensada para una
  * única vista: el historial de acumulación no se separa por vista.
  */
 class BLACKHOLERENDER_API FBlackHoleViewExtension final : public FWorldSceneViewExtension
 {
 public:
-	static constexpr double UnrealUnitsPerM = 100.0;
 	static constexpr double MinCameraRadius = 2.2; // La ergosfera llega a r = 2.
 
 	FBlackHoleViewExtension(const FAutoRegister& AutoRegister, UWorld* InWorld);
 
-	/** Llamar desde el hilo de juego. */
-	void SetState(const FBlackHoleParams& InParams, double InSimulationTime);
+	/** Llamar desde el hilo de juego. Con bInEnabled a false se ve la escena de Unreal. */
+	void SetState(const FBlackHoleParams& InParams, double InSimulationTime, bool bInEnabled);
 
 	/** Muestras por píxel acumuladas en el último fotograma. */
 	int32 GetAccumulatedSamples() const { return AccumulatedSamples.load(std::memory_order_relaxed); }
@@ -60,6 +59,7 @@ private:
 	FBlackHoleParams LastParams;
 	TSharedPtr<const TArray<float>, ESPMode::ThreadSafe> DiskTemperatures;
 	bool bHasLastFrame = false;
+	bool bEnabled = true;
 
 	// Hilo de render.
 	FBlackHoleFrame Frame;

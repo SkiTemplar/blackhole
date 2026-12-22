@@ -41,6 +41,7 @@ void ABlackHolePlayerController::SetupInputComponent()
 {
 	Super::SetupInputComponent();
 	InputComponent->BindKey(EKeys::H, IE_Pressed, this, &ABlackHolePlayerController::TogglePanel);
+	InputComponent->BindKey(EKeys::G, IE_Pressed, this, &ABlackHolePlayerController::ToggleDiagram);
 	InputComponent->BindKey(EKeys::SpaceBar, IE_Pressed, this, &ABlackHolePlayerController::TogglePause);
 	InputComponent->BindKey(EKeys::C, IE_Pressed, this, &ABlackHolePlayerController::SaveCapture);
 }
@@ -56,6 +57,14 @@ void ABlackHolePlayerController::SetPanelVisible(bool bVisible)
 void ABlackHolePlayerController::TogglePanel()
 {
 	SetPanelVisible(Panel && Panel->GetVisibility() == EVisibility::Collapsed);
+}
+
+void ABlackHolePlayerController::ToggleDiagram()
+{
+	if (ABlackHoleOrbitPawn* Orbiter = Cast<ABlackHoleOrbitPawn>(GetPawn()))
+	{
+		Orbiter->SetDiagramMode(!Orbiter->IsDiagramMode());
+	}
 }
 
 void ABlackHolePlayerController::TogglePause()

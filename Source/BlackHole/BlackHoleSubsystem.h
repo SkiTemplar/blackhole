@@ -22,6 +22,9 @@ public:
 	const FBlackHoleParams& GetParams() const { return Params; }
 	void SetParams(const FBlackHoleParams& InParams);
 
+	/** Activa el trazado a pantalla completa; sin él se ve la escena de Unreal. */
+	void SetTraceEnabled(bool bEnabled) { bTraceEnabled = bEnabled; }
+
 	/** Tiempo de simulación en unidades de G M / c^3. */
 	double GetSimulationTime() const { return SimulationTime; }
 	int32 GetAccumulatedSamples() const;
@@ -45,6 +48,7 @@ private:
 
 	FBlackHoleParams Params;
 	double SimulationTime = 0.0;
+	bool bTraceEnabled = true;
 	TSharedPtr<FBlackHoleViewExtension, ESPMode::ThreadSafe> ViewExtension;
 	TOptional<FCapture> Capture;
 };

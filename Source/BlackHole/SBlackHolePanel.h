@@ -36,6 +36,7 @@ private:
 	void AddReadout(const TSharedRef<SVerticalBox>& Box, const FString& Label, TFunction<FString()> Getter) const;
 
 	void BuildControls(const TSharedRef<SVerticalBox>& Box) const;
+	void BuildDiagramControls(const TSharedRef<SVerticalBox>& Box) const;
 	void BuildReadouts(const TSharedRef<SVerticalBox>& Box) const;
 
 	TWeakObjectPtr<ABlackHolePlayerController> Controller;

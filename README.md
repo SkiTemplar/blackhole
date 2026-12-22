@@ -28,10 +28,15 @@ Abrir `BlackHole.uproject` y pulsar *Play*.
 | Arrastrar con el botón izquierdo | Orbitar |
 | Rueda | Acercar o alejar |
 | `Espacio` | Pausar; la imagen acumula hasta 1024 muestras por píxel |
+| `G` | Ver desde fuera las geodésicas del observador; otra vez para volver |
 | `H` | Mostrar u ocultar el panel |
 | `C` | Guardar una captura en `Saved/Screenshots` |
 
-Consola: `bh.Set spin=0.9 distance=40 inclination=80` y `bh.Capture <fichero.png> [fotogramas] [ui] [quit]`.
+La vista de geodésicas congela al observador y dibuja un abanico de sus rayos, trazados con el
+integrador de CPU: rojos los que acaban en el horizonte, naranjas los que vienen del disco y azules
+los del cielo. Está en coordenadas cartesianas de Kerr-Schild, donde el horizonte es un esferoide achatado.
+
+Consola: `bh.Set spin=0.9 distance=40 inclination=80`, `bh.Set geodesics=1 roll=90 rays=41` y `bh.Capture <fichero.png> [fotogramas] [ui] [quit]`.
 
 ## Compilar y probar
 
@@ -39,6 +44,7 @@ Consola: `bh.Set spin=0.9 distance=40 inclination=80` y `bh.Capture <fichero.png
 powershell -File Tools/build.ps1                  # editor (Development)
 powershell -File Tools/build.ps1 -Target Game     # juego
 powershell -File Tools/test.ps1                   # Automation Tests sin interfaz
+powershell -File Tools/package.ps1                # ejecutable distribuible en Build/Windows
 ```
 
 Con el editor abierto, la compilación por línea de comandos falla por Live Coding: cerrarlo antes.

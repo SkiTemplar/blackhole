@@ -1,4 +1,5 @@
 #include "Blackbody.h"
+#include "GeodesicFan.h"
 #include "KerrGeodesic.h"
 #include "KerrPhysics.h"
 #include "Misc/AutomationTest.h"
@@ -157,6 +158,66 @@ bool FKerrShadowTest::RunTest(const FString& Parameters)
 		TestEqual(FString::Printf(TEXT("Curva de Bardeen, dirección (%.1f, %.1f)"), Direction.X, Direction.Y),
 			Eta / Expected, 1.0, 1e-4);
 	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGeodesicFanTest, "BlackHole.Geodesicas.Abanico", TestFlags)
+bool FGeodesicFanTest::RunTest(const FString& Parameters)
+{
+	using namespace KerrGeodesic;
+
+	// Sin disco ni espín, el rayo cae si y solo si su parámetro de impacto es menor que 3 sqrt(3).
+	FFanSettings Settings;
+	Settings.NumRays = 101;
+	const FObserver Observer;
+	const FTetrad Tetrad = EquatorialTetrad(Observer.Position.Length(), 0.0);
+	const TArray<FPath> Paths = TraceFan(Observer, Settings);
+	TestEqual(TEXT("Número de rayos"), Paths.Num(), Settings.NumRays);
+	for (int32 I = 0; I < Paths.Num(); ++I)
+	{
+		const double Angle = (2.0 * I / (Settings.NumRays - 1) - 1.0) * Settings.HalfAngle;
+		const double Impact = FMath::Abs(AngularMomentum(
+			MakeRay(Tetrad, FVector3d(FMath::Cos(Angle), FMath::Sin(Angle), 0.0))));
+		const EFate Expected = Impact < Kerr::CriticalImpactParameter(0.0) ? EFate::Horizon : EFate::Sky;
+		TestTrue(FString::Printf(TEXT("Final del rayo con b = %.3f"), Impact), Paths[I].Fate == Expected);
+	}
+
+	// Con espín, la sombra ecuatorial es asimétrica: caen más rayos del lado contrario al giro.
+	Settings.Spin = 0.95;
+	Settings.Roll = 0.0;
+	int32 Prograde = 0;
+	int32 Retrograde = 0;
+	const TArray<FPath> Spinning = TraceFan(Observer, Settings);
+	for (int32 I = 0; I < Spinning.Num(); ++I)
+	{
+		if (Spinning[I].Fate == EFate::Horizon && I != Spinning.Num() / 2)
+		{
+			// El rayo trazado hacia +Y lleva L > 0; el fotón real, el opuesto.
+			++(I > Spinning.Num() / 2 ? Retrograde : Prograde);
+		}
+	}
+	TestTrue(TEXT("Asimetría de la sombra con espín"), Retrograde > 2 * Prograde && Prograde > 0);
+
+	// Todo rayo que acaba en el disco termina en su plano y entre sus bordes.
+	Settings.Roll = UE_DOUBLE_HALF_PI;
+	Settings.DiskOuterRadius = 18.0;
+	FObserver Tilted;
+	Tilted.Position = FVector3d(40.0, 0.0, 10.0);
+	Tilted.Forward = -Tilted.Position.GetSafeNormal();
+	Tilted.Up = Tilted.Forward.Cross(FVector3d(0.0, -1.0, 0.0));
+	int32 DiskHits = 0;
+	for (const FPath& Path : TraceFan(Tilted, Settings))
+	{
+		TestTrue(TEXT("Ningún rayo agota los pasos"), Path.Fate != EFate::StepLimit);
+		if (Path.Fate == EFate::Disk)
+		{
+			++DiskHits;
+			const double R = Radius(Path.Points.Last(), -Settings.Spin);
+			TestTrue(TEXT("Impacto dentro del disco"), FMath::Abs(Path.Points.Last().Z) < 1e-9
+				&& R > Kerr::IscoRadius(Settings.Spin) && R < Settings.DiskOuterRadius);
+		}
+	}
+	TestTrue(TEXT("Algún rayo toca el disco"), DiskHits > 0);
 	return true;
 }
 

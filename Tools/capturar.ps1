@@ -7,6 +7,7 @@ param(
     [int]$Ancho = 1920,
     [int]$Alto = 1080,
     [switch]$ConPanel,
+    [string]$Ejecutable = '',   # Juego empaquetado; vacío = editor en modo -game.
     [int]$LimiteSegundos = 600
 )
 . "$PSScriptRoot\common.ps1"
@@ -19,9 +20,11 @@ $ordenes = "DisableAllScreenMessages, bh.Capture $($ruta -replace '\\', '/') $Fo
 if ($Parametros) { $ordenes = "bh.Set $Parametros, $ordenes" }
 $log = Join-Path $ProjectRoot 'Saved\Logs\captura.log'
 
-$proceso = Start-Process $Editor -PassThru -ArgumentList @(
-    "`"$UProject`"", '-game', '-RenderOffScreen', '-ForceRes', "-ResX=$Ancho", "-ResY=$Alto",
-    '-unattended', '-nosplash', '-NoSound', "-abslog=`"$log`"", "-ExecCmds=`"$ordenes`"")
+$programa = if ($Ejecutable) { $Ejecutable } else { $Editor }
+$inicio = if ($Ejecutable) { @() } else { @("`"$UProject`"", '-game') }
+$proceso = Start-Process $programa -PassThru -ArgumentList ($inicio + @(
+    '-RenderOffScreen', '-ForceRes', "-ResX=$Ancho", "-ResY=$Alto",
+    '-unattended', '-nosplash', '-NoSound', "-abslog=`"$log`"", "-ExecCmds=`"$ordenes`""))
 if (-not $proceso.WaitForExit($LimiteSegundos * 1000)) {
     $proceso.Kill()
     throw "La captura superó $LimiteSegundos s; revisa $log"

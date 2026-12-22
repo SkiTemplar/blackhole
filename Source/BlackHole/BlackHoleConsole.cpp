@@ -3,6 +3,7 @@
 #include "BlackHoleOrbitPawn.h"
 #include "BlackHoleSubsystem.h"
 #include "Engine/World.h"
+#include "GeodesicDiagram.h"
 #include "HAL/IConsoleManager.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/Paths.h"
@@ -42,6 +43,12 @@ namespace
 		if (Name == TEXT("inclination")) { Pawn->SetInclination(Value); return true; }
 		if (Name == TEXT("azimuth")) { Pawn->SetAzimuth(Value); return true; }
 		if (Name == TEXT("fov")) { Pawn->SetFieldOfView(Value); return true; }
+		if (Name == TEXT("geodesics")) { Pawn->SetDiagramMode(Value != 0.0); return true; }
+		if (AGeodesicDiagram* Diagram = Pawn->GetDiagram())
+		{
+			if (Name == TEXT("roll")) { Diagram->SetRollDegrees(Value); return true; }
+			if (Name == TEXT("rays")) { Diagram->SetNumRays(FMath::RoundToInt32(Value)); return true; }
+		}
 		return false;
 	}
 

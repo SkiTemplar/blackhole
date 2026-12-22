@@ -5,6 +5,7 @@
 #include "BlackHoleOrbitPawn.h"
 #include "BlackHoleSubsystem.h"
 #include "Engine/World.h"
+#include "GeodesicDiagram.h"
 #include "KerrPhysics.h"
 #include "Misc/App.h"
 #include "Brushes/SlateColorBrush.h"
@@ -69,6 +70,7 @@ void SBlackHolePanel::Construct(const FArguments& InArgs)
 
 	const TSharedRef<SVerticalBox> Content = SNew(SVerticalBox);
 	BuildControls(Content);
+	BuildDiagramControls(Content);
 	BuildReadouts(Content);
 
 	ChildSlot
@@ -245,6 +247,62 @@ void SBlackHolePanel::BuildControls(const TSharedRef<SVerticalBox>& Box) const
 		[](double V) { return FString::Printf(TEXT("%+.1f EV"), V); });
 }
 
+void SBlackHolePanel::BuildDiagramControls(const TSharedRef<SVerticalBox>& Box) const
+{
+	const auto GetDiagram = [this]() -> AGeodesicDiagram*
+	{
+		const ABlackHoleOrbitPawn* Pawn = GetPawn();
+		return Pawn ? Pawn->GetDiagram() : nullptr;
+	};
+
+	AddHeading(Box, TEXT("GEODÉSICAS EN 3D"));
+	Box->AddSlot().AutoHeight().Padding(0.0f, 2.0f)
+	[
+		SNew(SCheckBox)
+		.IsFocusable(false)
+		.IsChecked_Lambda([GetDiagram] { return GetDiagram() ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; })
+		.OnCheckStateChanged_Lambda([this](ECheckBoxState State)
+		{
+			if (ABlackHoleOrbitPawn* Pawn = GetPawn())
+			{
+				Pawn->SetDiagramMode(State == ECheckBoxState::Checked);
+			}
+		})
+		[
+			SNew(STextBlock).Text(FText::FromString(TEXT("Ver desde fuera los rayos del observador")))
+			.Font(PanelFont(TEXT("Regular"), 9)).ColorAndOpacity(LabelColor)
+		]
+	];
+
+	// Los controles del abanico solo ocupan sitio mientras la vista está activa.
+	const TSharedRef<SVerticalBox> Fan = SNew(SVerticalBox);
+	Fan->SetVisibility(TAttribute<EVisibility>::CreateLambda(
+		[GetDiagram] { return GetDiagram() ? EVisibility::SelfHitTestInvisible : EVisibility::Collapsed; }));
+	Box->AddSlot().AutoHeight()[Fan];
+
+	AddSlider(Fan, TEXT("Plano del abanico (0 = horizontal)"), 0.0, 180.0, false,
+		[GetDiagram] { const AGeodesicDiagram* D = GetDiagram(); return D ? D->GetRollDegrees() : 0.0; },
+		[GetDiagram](double V) { if (AGeodesicDiagram* D = GetDiagram()) { D->SetRollDegrees(V); } },
+		[](double V) { return FString::Printf(TEXT("%.0f°"), V); });
+	AddSlider(Fan, TEXT("Rayos"), AGeodesicDiagram::MinRays, AGeodesicDiagram::MaxRays, false,
+		[GetDiagram] { const AGeodesicDiagram* D = GetDiagram(); return D ? double(D->GetNumRays()) : AGeodesicDiagram::MinRays; },
+		[GetDiagram](double V) { if (AGeodesicDiagram* D = GetDiagram()) { D->SetNumRays(FMath::RoundToInt32(V)); } },
+		[](double V) { return FString::Printf(TEXT("%.0f"), V); });
+
+	const auto AddCount = [this, &Fan, GetDiagram](const TCHAR* Label, KerrGeodesic::EFate Fate)
+	{
+		AddReadout(Fan, Label, [GetDiagram, Fate]
+		{
+			const AGeodesicDiagram* D = GetDiagram();
+			return FString::FromInt(D ? D->CountFate(Fate) : 0);
+		});
+	};
+	AddCount(TEXT("Rojo: acaban en el horizonte"), KerrGeodesic::EFate::Horizon);
+	AddCount(TEXT("Naranja: vienen del disco"), KerrGeodesic::EFate::Disk);
+	AddCount(TEXT("Azul: vienen del cielo"), KerrGeodesic::EFate::Sky);
+	AddReadout(Fan, TEXT("Verde: órbitas ecuatoriales del fotón"), [] { return FString(); });
+}
+
 void SBlackHolePanel::BuildReadouts(const TSharedRef<SVerticalBox>& Box) const
 {
 	const auto InM = [](double V) { return FString::Printf(TEXT("%.3f M"), V); };
@@ -288,5 +346,5 @@ void SBlackHolePanel::BuildReadouts(const TSharedRef<SVerticalBox>& Box) const
 	{
 		return FString::Printf(TEXT("%.0f"), 1.0 / FMath::Max(FApp::GetDeltaTime(), 1e-4));
 	});
-	AddReadout(Box, TEXT("H panel · Espacio pausa · C captura"), [] { return FString(); });
+	AddReadout(Box, TEXT("G geodésicas · H panel · Espacio pausa · C captura"), [] { return FString(); });
 }

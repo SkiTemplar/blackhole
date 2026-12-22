@@ -1,5 +1,6 @@
 #include "BlackHoleViewExtension.h"
 
+#include "BlackHoleCoordinates.h"
 #include "Blackbody.h"
 #include "GlobalShader.h"
 #include "KerrGeodesic.h"
@@ -91,12 +92,6 @@ namespace
 	IMPLEMENT_GLOBAL_SHADER(FBlackHoleTraceCS, "/BlackHole/BlackHoleTrace.usf", "MainCS", SF_Compute);
 	IMPLEMENT_GLOBAL_SHADER(FBlackHoleCompositePS, "/BlackHole/BlackHoleComposite.usf", "MainPS", SF_Pixel);
 
-	/** Unreal es levógiro: se invierte Y para trabajar en ejes dextrógiros. */
-	FVector3d ToPhysical(const FVector& V)
-	{
-		return FVector3d(V.X, -V.Y, V.Z);
-	}
-
 	/** Temperatura del disco, uniforme en log(r) desde la ISCO hasta el borde exterior. */
 	TSharedPtr<const TArray<float>, ESPMode::ThreadSafe> BuildDiskTable(const FBlackHoleParams& P)
 	{
@@ -126,16 +121,17 @@ FBlackHoleViewExtension::FBlackHoleViewExtension(const FAutoRegister& AutoRegist
 {
 }
 
-void FBlackHoleViewExtension::SetState(const FBlackHoleParams& InParams, double InSimulationTime)
+void FBlackHoleViewExtension::SetState(const FBlackHoleParams& InParams, double InSimulationTime, bool bInEnabled)
 {
 	check(IsInGameThread());
+	bEnabled = bInEnabled;
 	Params = InParams.Sanitized();
 	SimulationTime = InSimulationTime;
 }
 
 void FBlackHoleViewExtension::SetupView(FSceneViewFamily& InViewFamily, FSceneView& InView)
 {
-	const FVector3d Position = ToPhysical(InView.ViewLocation) / UnrealUnitsPerM;
+	const FVector3d Position = BlackHoleCoordinates::PositionToPhysical(InView.ViewLocation);
 	const FMatrix ViewProjection = InView.ViewMatrices.GetViewProjectionMatrix();
 	const FMatrix& Projection = InView.ViewMatrices.GetProjectionMatrix();
 
@@ -148,7 +144,7 @@ void FBlackHoleViewExtension::SetupView(FSceneViewFamily& InViewFamily, FSceneVi
 	NewFrame.Params = Params;
 	NewFrame.DiskTemperatures = DiskTemperatures;
 	NewFrame.SimulationTime = float(FMath::Fmod(SimulationTime, TurbulenceCycle) + TurbulenceCycle);
-	NewFrame.bValid = Position.Length() >= MinCameraRadius;
+	NewFrame.bValid = bEnabled && Position.Length() >= MinCameraRadius;
 	NewFrame.bResetHistory = !bHasLastFrame || Params != LastParams || !ViewProjection.Equals(LastViewProjection, 1e-6);
 
 	if (NewFrame.bValid)
@@ -156,9 +152,9 @@ void FBlackHoleViewExtension::SetupView(FSceneViewFamily& InViewFamily, FSceneVi
 		const FMatrix& View = InView.ViewMatrices.GetViewMatrix();
 		const KerrGeodesic::FTetrad Tetrad = KerrGeodesic::MakeStaticTetrad(
 			Position,
-			ToPhysical(View.GetColumn(2)),
-			ToPhysical(View.GetColumn(0)),
-			ToPhysical(View.GetColumn(1)),
+			BlackHoleCoordinates::DirectionToPhysical(View.GetColumn(2)),
+			BlackHoleCoordinates::DirectionToPhysical(View.GetColumn(0)),
+			BlackHoleCoordinates::DirectionToPhysical(View.GetColumn(1)),
 			-Params.Spin);
 		NewFrame.TetradTime = FVector4f(Tetrad.Time);
 		NewFrame.TetradForward = FVector4f(Tetrad.Forward);
@@ -174,7 +170,7 @@ void FBlackHoleViewExtension::SetupView(FSceneViewFamily& InViewFamily, FSceneVi
 
 	LastParams = Params;
 	LastViewProjection = ViewProjection;
-	bHasLastFrame = true;
+	bHasLastFrame = NewFrame.bValid; // Al volver de otra vista se empieza a acumular de cero.
 
 	ENQUEUE_RENDER_COMMAND(BlackHoleSetFrame)(
 		[Self = StaticCastSharedRef<FBlackHoleViewExtension>(AsShared()), NewFrame = MoveTemp(NewFrame)](FRHICommandListImmediate&)

@@ -11,7 +11,8 @@ en `README.md`; mantener esa separación al añadir efectos.
 - Unreal Engine 5.6 (`C:/Program Files/Epic Games/UE_5.6`; variable `UE_ROOT` para cambiarlo), C++20.
 - `Source/BlackHoleRender/`: física pura en doble precisión y `FBlackHoleViewExtension` (RDG).
   Carga en `PostConfigInit` porque registra global shaders.
-- `Source/BlackHole/`: subsistema con el estado, cámara orbital, panel Slate, comandos `bh.*` y tests.
+- `Source/BlackHole/`: subsistema con el estado, cámara orbital, vista 3D de geodésicas
+  (`AGeodesicDiagram`, sobre `GeodesicFan` del otro módulo), panel Slate, comandos `bh.*` y tests.
 - `Shaders/` (ruta virtual `/BlackHole`): `BlackHoleTrace.usf` traza y `BlackHoleComposite.usf` compone.
 - Sin assets binarios: el nivel es `/Engine/Maps/Entry`. Log: `LogBlackHole`.
 
