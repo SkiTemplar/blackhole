@@ -1,0 +1,252 @@
+#include "/Engine/Public/Platform.ush"
+#include "KerrGeodesic.ush"
+#include "BlackHoleNoise.ush"
+
+float4 TetradTime;
+float4 TetradForward;
+float4 TetradRight;
+float4 TetradUp;
+float3 CameraPosition;
+float Spin;
+float2 Jitter;
+float2 TanHalfFov;
+int2 OutputSize;
+float HorizonRadius;
+float EscapeRadius;
+float StepScale;
+int MaxSteps;
+float DiskInnerRadius;
+float DiskOuterRadius;
+float SimulationTime;
+float Turbulence;
+float ReferenceLogLuminance;
+float ExposureScale;
+float HistoryWeight;
+uint bShowDisk;
+uint bFrequencyShift;
+uint bShowSky;
+uint bSilhouette;
+int DiskTableSize;
+int BlackbodyTableSize;
+float BlackbodyMinTemperature;
+float BlackbodyMaxTemperature;
+StructuredBuffer<float> DiskTemperatureTable;
+StructuredBuffer<float4> BlackbodyTable;
+Texture2D<float4> HistoryTexture;
+RWTexture2D<float4> OutputTexture;
+
+static const float MaxRadiance = 2000.0f;
+static const float SkyGain = 3.3f; // Nivel artístico del cielo respecto al disco.
+
+/** Radiancia visible de un cuerpo negro; LogReference es la luminancia que se pinta como 1. */
+float3 BlackbodyRadiance(float Temperature, float LogReference)
+{
+	if (Temperature < BlackbodyMinTemperature)
+	{
+		return 0.0f;
+	}
+	const float LogRange = log(BlackbodyMaxTemperature / BlackbodyMinTemperature);
+	const float U = saturate(log(Temperature / BlackbodyMinTemperature) / LogRange)
+		* (BlackbodyTableSize - 1);
+	const int I = min(int(U), BlackbodyTableSize - 2);
+	const float4 Entry = lerp(BlackbodyTable[I], BlackbodyTable[I + 1], U - I);
+	return Entry.rgb * exp(min(Entry.w - LogReference, 20.0f));
+}
+
+/** Turbulencia ilustrativa arrastrada por la rotación kepleriana, en [-1, 1]. */
+float DiskTurbulence(float R, float Phi, float Omega, float Time)
+{
+	// Dos fases desfasadas que se reinician con peso nulo: la cizalla no se acumula sin límite.
+	// El reloj llega reducido a un ciclo de 64 periodos (TurbulenceCycle en C++).
+	const float Period = 70.0f;
+	float Sum = 0.0f;
+	for (int I = 0; I < 2; ++I)
+	{
+		const float Phase = Time / Period + 0.5f * I;
+		const float Age = frac(Phase);
+		const float Angle = Phi - Omega * (Age - 0.5f) * Period;
+		const float3 P = float3(3.0f * cos(Angle), 3.0f * sin(Angle), 2.6f * R + 31.0f * I + 7.0f * fmod(floor(Phase), 64.0f));
+		Sum += (1.0f - abs(2.0f * Age - 1.0f)) * BlackHoleFbm(P, 4);
+	}
+	return clamp((Sum - 0.5f) * 3.5f, -1.0f, 1.0f);
+}
+
+/** Emisión observada del disco y cobertura (en W) en el punto X del plano ecuatorial. */
+float4 ShadeDisk(float3 X, float3 Q, float TravelTime, float LocalEnergy)
+{
+	const float R = sqrt(max(dot(X.xy, X.xy) - Spin * Spin, 0.0f));
+	if (R <= DiskInnerRadius || R >= DiskOuterRadius)
+	{
+		return 0.0f;
+	}
+
+	const float U = log(R / DiskInnerRadius) / log(DiskOuterRadius / DiskInnerRadius) * (DiskTableSize - 1);
+	const int I = min(int(U), DiskTableSize - 2);
+	float Temperature = lerp(DiskTemperatureTable[I], DiskTemperatureTable[I + 1], U - I);
+
+	const float R32 = R * sqrt(R);
+	const float Omega = 1.0f / (R32 + Spin);
+	if (Turbulence > 0.0f)
+	{
+		Temperature *= 1.0f + 0.35f * Turbulence
+			* DiskTurbulence(R, atan2(X.y, X.x), Omega, SimulationTime - TravelTime);
+	}
+
+	float Shift = 1.0f;
+	if (bFrequencyShift)
+	{
+		// El fotón real recorre el rayo al revés: su momento angular es el opuesto al trazado.
+		const float Lambda = -(X.x * Q.y - X.y * Q.x);
+		const float Ut = (1.0f + Spin / R32) / sqrt(1.0f - 3.0f / R + 2.0f * Spin / R32);
+		Shift = LocalEnergy / (Ut * (1.0f - Omega * Lambda));
+	}
+
+	// I_nu / nu^3 es invariante: un cuerpo negro a T se observa como otro a g T.
+	const float Coverage = 1.0f - smoothstep(0.88f * DiskOuterRadius, DiskOuterRadius, R);
+	return float4(BlackbodyRadiance(Shift * Temperature, ReferenceLogLuminance), 1.0f) * Coverage;
+}
+
+float3 StarLayer(float3 Direction, float CellsPerUnit, float Density, float Brightness, float Shift, float Sigma)
+{
+	const float3 P = Direction * CellsPerUnit;
+	const int3 Cell = int3(floor(P));
+	const float3 Random = BlackHoleHash(Cell);
+	const float3 StarDirection = normalize(float3(Cell) + 0.15f + 0.7f * Random);
+	if (any(int3(floor(StarDirection * CellsPerUnit)) != Cell))
+	{
+		return 0.0f;
+	}
+
+	const float3 Kind = BlackHoleHash(Cell + 911);
+	if (Kind.x > Density)
+	{
+		return 0.0f;
+	}
+	const float3 Offset = Direction - StarDirection;
+	const float Falloff = exp(-0.5f * dot(Offset, Offset) / (Sigma * Sigma));
+	const float Magnitude = Brightness * pow(max(Kind.y, 1e-3f), -1.2f) * 0.1f;
+	const float Temperature = lerp(3200.0f, 14000.0f, Kind.z * Kind.z);
+	// Normalizado a la luminancia en reposo: solo cambia con el desplazamiento de frecuencia.
+	const float3 Rest = BlackbodyRadiance(Temperature, 0.0f);
+	const float3 Seen = BlackbodyRadiance(Temperature * Shift, 0.0f);
+	return Seen / max(dot(Rest, float3(0.2127f, 0.7152f, 0.0722f)), 1e-20f) * (Falloff * Magnitude);
+}
+
+/** Cielo procedimental: estrellas y una banda galáctica. No es un catálogo real. */
+float3 ShadeSky(float3 Direction, float Shift)
+{
+	const float Sigma = 0.0007f;
+	float3 Color = StarLayer(Direction, 24.0f, 0.22f, 1.6f, Shift, 1.2f * Sigma);
+	Color += StarLayer(Direction, 70.0f, 0.22f, 0.45f, Shift, Sigma);
+	Color += StarLayer(Direction, 150.0f, 0.35f, 0.16f, Shift, 0.8f * Sigma);
+
+	const float3 GalacticPole = normalize(float3(0.35f, -0.5f, 0.79f));
+	const float Latitude = dot(Direction, GalacticPole);
+	const float Clouds = BlackHoleFbm(Direction * 5.0f + 3.0f, 5);
+	const float Dust = smoothstep(0.42f, 0.68f, BlackHoleFbm(Direction * 9.0f + 40.0f, 5)) * exp(-Latitude * Latitude * 180.0f);
+	const float Band = exp(-Latitude * Latitude * 28.0f) * smoothstep(0.25f, 0.75f, Clouds) * (1.0f - 0.85f * Dust);
+	const float Shift4 = Shift * Shift * Shift * Shift;
+	return Color + Band * Shift4 * lerp(float3(0.030f, 0.036f, 0.052f), float3(0.062f, 0.048f, 0.036f), Clouds);
+}
+
+/** Fracción del paso en la que z se anula, con interpolación cúbica de Hermite. */
+float FindPlaneCrossing(float Z0, float Z1, float D0, float D1)
+{
+	float S = Z0 / (Z0 - Z1);
+	for (int I = 0; I < 3; ++I)
+	{
+		const float C3 = 2.0f * (Z0 - Z1) + D0 + D1;
+		const float C2 = 3.0f * (Z1 - Z0) - 2.0f * D0 - D1;
+		const float Value = ((C3 * S + C2) * S + D0) * S + Z0;
+		const float Slope = (3.0f * C3 * S + 2.0f * C2) * S + D0;
+		S = abs(Slope) > 1e-9f ? saturate(S - Value / Slope) : S;
+	}
+	return S;
+}
+
+float3 HermitePosition(float3 P0, float3 P1, float3 D0, float3 D1, float S)
+{
+	const float3 C3 = 2.0f * (P0 - P1) + D0 + D1;
+	const float3 C2 = 3.0f * (P1 - P0) - 2.0f * D0 - D1;
+	return ((C3 * S + C2) * S + D0) * S + P0;
+}
+
+float3 TracePixel(float2 Ndc)
+{
+	const float3 N = normalize(float3(1.0f, Ndc * TanHalfFov));
+	const float4 Raw = TetradTime + TetradForward * N.x + TetradRight * N.y + TetradUp * N.z;
+	const float LocalEnergy = -1.0f / Raw.x; // Energía medida por la cámara para un fotón con E = 1.
+	const float A = -Spin;
+
+	float3 X = CameraPosition;
+	float3 Q = Raw.yzw * LocalEnergy;
+	float TravelTime = 0.0f;
+	float3 Color = 0.0f;
+	float Transmittance = 1.0f;
+	FKerrDerivative D = KerrRhs(X, Q, A);
+
+	for (int Step = 0; Step < MaxSteps; ++Step)
+	{
+		const float3 X0 = X;
+		const float3 Q0 = Q;
+		const float T0 = TravelTime;
+		const FKerrDerivative D0 = D;
+		const float R0 = KerrRadius(X, A);
+		// Lejos del agujero la curvatura es suave y el paso puede crecer.
+		const float FarScale = lerp(1.0f, 2.5f, saturate((R0 - 20.0f) / 60.0f));
+		const float H = StepScale * FarScale * R0 / length(D.DX);
+		KerrStep(X, Q, TravelTime, D0, H, A);
+		D = KerrRhs(X, Q, A);
+		const float R = KerrRadius(X, A);
+
+		if (bShowDisk && !bSilhouette && X0.z * X.z < 0.0f)
+		{
+			const float S = FindPlaneCrossing(X0.z, X.z, D0.DX.z * H, D.DX.z * H);
+			const float3 Hit = HermitePosition(X0, X, D0.DX * H, D.DX * H, S);
+			const float4 Disk = ShadeDisk(Hit, lerp(Q0, Q, S), lerp(T0, TravelTime, S), LocalEnergy);
+			Color += Transmittance * Disk.rgb;
+			Transmittance *= 1.0f - Disk.a;
+			if (Transmittance < 0.005f)
+			{
+				return Color;
+			}
+		}
+
+		if (R < HorizonRadius)
+		{
+			return Color;
+		}
+		if (R > EscapeRadius && dot(X, D.DX) > 0.0f)
+		{
+			if (bSilhouette)
+			{
+				return 1.0f;
+			}
+			return bShowSky
+				? Color + Transmittance * SkyGain * ShadeSky(normalize(D.DX), bFrequencyShift ? LocalEnergy : 1.0f)
+				: Color;
+		}
+	}
+	return Color; // Rayo atrapado cerca de la órbita del fotón.
+}
+
+[numthreads(8, 8, 1)]
+void MainCS(uint3 DispatchThreadId : SV_DispatchThreadID)
+{
+	const int2 Pixel = int2(DispatchThreadId.xy);
+	if (any(Pixel >= OutputSize))
+	{
+		return;
+	}
+
+	const float2 Uv = (float2(Pixel) + 0.5f + Jitter) / float2(OutputSize);
+	const float2 Ndc = float2(2.0f * Uv.x - 1.0f, 1.0f - 2.0f * Uv.y);
+	float3 Color = TracePixel(Ndc) * (bSilhouette ? 1.0f : ExposureScale);
+	Color = min(select(isfinite(Color), Color, 0.0f), MaxRadiance);
+
+	if (HistoryWeight > 0.0f)
+	{
+		Color = lerp(Color, HistoryTexture.Load(int3(Pixel, 0)).rgb, HistoryWeight);
+	}
+	OutputTexture[Pixel] = float4(Color, 1.0f);
+}

@@ -1,0 +1,75 @@
+#pragma once
+
+#include "CoreMinimal.h"
+
+/**
+ * Integrador de geodésicas nulas de Kerr en coordenadas cartesianas de Kerr-Schild
+ * entrantes, en doble precisión. Es la referencia del shader Shaders/KerrGeodesic.ush,
+ * que usa las mismas ecuaciones en simple precisión.
+ *
+ * Trazado hacia atrás: el fotón que llega a la cámara se sigue en el tiempo invertido,
+ * que es otro Kerr con el espín cambiado de signo. Por eso TraceSpin = -A: así el rayo
+ * cruza el horizonte sin divergencias. El momento Q es covariante, con Q_t = -1.
+ */
+namespace KerrGeodesic
+{
+	struct FState
+	{
+		FVector3d X = FVector3d::ZeroVector;
+		FVector3d Q = FVector3d::ZeroVector;
+	};
+
+	struct FDerivative
+	{
+		FVector3d DX = FVector3d::ZeroVector;
+		FVector3d DQ = FVector3d::ZeroVector;
+	};
+
+	enum class EOutcome : uint8
+	{
+		Captured,
+		Escaped,
+		StepLimit
+	};
+
+	/** Covectores (t, x, y, z) de la tétrada de un observador estático. */
+	struct FTetrad
+	{
+		FVector4d Time;
+		FVector4d Forward;
+		FVector4d Right;
+		FVector4d Up;
+		FVector3d Position; // En Kerr-Schild.
+	};
+
+	/** Radio de Boyer-Lindquist del punto X. */
+	BLACKHOLERENDER_API double Radius(const FVector3d& X, double TraceSpin);
+
+	BLACKHOLERENDER_API FDerivative Derivative(const FState& State, double TraceSpin);
+
+	/** Paso RK4 cuya longitud es StepScale veces el radio. */
+	BLACKHOLERENDER_API FState Step(const FState& State, double TraceSpin, double StepScale);
+
+	/** Hamiltoniano g^{mu nu} Q_mu Q_nu / 2; debe ser 0 en una geodésica nula. */
+	BLACKHOLERENDER_API double Hamiltonian(const FState& State, double TraceSpin);
+
+	/** Momento angular axial, con E = 1. */
+	BLACKHOLERENDER_API double AngularMomentum(const FState& State);
+
+	/** Constante de Carter, con E = 1. */
+	BLACKHOLERENDER_API double CarterConstant(const FState& State, double TraceSpin);
+
+	/** Avanza State hasta que cae por el horizonte o supera EscapeRadius alejándose. */
+	BLACKHOLERENDER_API EOutcome Trace(FState& State, double TraceSpin, double StepScale, double EscapeRadius, int32 MaxSteps);
+
+	/**
+	 * Tétrada de un observador estático. Position y los ejes se dan en coordenadas
+	 * esféricas de Boyer-Lindquist dibujadas como cartesianas; exige estar fuera de
+	 * la ergosfera (basta con r > 2).
+	 */
+	BLACKHOLERENDER_API FTetrad MakeStaticTetrad(const FVector3d& Position, const FVector3d& Forward,
+		const FVector3d& Right, const FVector3d& Up, double TraceSpin);
+
+	/** Rayo con Q_t = -1 en la dirección local (unitaria) dada por sus componentes en la tétrada. */
+	BLACKHOLERENDER_API FState MakeRay(const FTetrad& Tetrad, const FVector3d& LocalDirection);
+}

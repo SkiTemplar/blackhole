@@ -1,0 +1,61 @@
+#pragma once
+
+// Geodésicas nulas de Kerr en coordenadas de Kerr-Schild entrantes (G = c = M = 1).
+// Versión en simple precisión de Source/BlackHoleRender/Private/KerrGeodesic.cpp,
+// donde está la deducción; cualquier cambio debe hacerse en ambos ficheros.
+// A es el espín de trazado (el físico cambiado de signo) y Q es covariante con Q_t = -1.
+
+struct FKerrDerivative
+{
+	float3 DX;
+	float3 DQ;
+	float DT;
+};
+
+float KerrRadius(float3 X, float A)
+{
+	const float B = dot(X, X) - A * A;
+	return sqrt(0.5f * (B + sqrt(B * B + 4.0f * A * A * X.z * X.z)));
+}
+
+FKerrDerivative KerrRhs(float3 X, float3 Q, float A)
+{
+	const float R = KerrRadius(X, A);
+	const float R2 = R * R;
+	const float R3 = R2 * R;
+	const float A2 = A * A;
+	const float Rho2 = R2 + A2;
+	const float InvRho2 = 1.0f / Rho2;
+	const float InvR = 1.0f / R;
+	const float InvD = 1.0f / (R2 * R2 + A2 * X.z * X.z);
+
+	const float F = 2.0f * R3 * InvD;
+	const float3 L = float3((R * X.x + A * X.y) * InvRho2, (R * X.y - A * X.x) * InvRho2, X.z * InvR);
+	const float S = 1.0f + dot(L, Q);
+
+	const float3 GradR = float3(X.xy * (R3 * InvD), X.z * (R * Rho2 * InvD));
+	float3 GradF = GradR * (2.0f * R2 * (3.0f - 4.0f * R2 * R2 * InvD) * InvD);
+	GradF.z -= 4.0f * A2 * R3 * X.z * InvD * InvD;
+
+	const float DLQdR = (dot(X.xy, Q.xy) - 2.0f * R * dot(L.xy, Q.xy)) * InvRho2 - X.z * Q.z * InvR * InvR;
+	const float3 GradLQ = GradR * DLQdR
+		+ float3((R * Q.x - A * Q.y) * InvRho2, (R * Q.y + A * Q.x) * InvRho2, Q.z * InvR);
+
+	FKerrDerivative D;
+	D.DX = Q - L * (F * S);
+	D.DQ = GradF * (0.5f * S * S) + GradLQ * (F * S);
+	D.DT = 1.0f + F * S;
+	return D;
+}
+
+/** Paso RK4. K1 es la derivada en el punto de partida y H el incremento del parámetro afín. */
+void KerrStep(inout float3 X, inout float3 Q, inout float T, FKerrDerivative K1, float H, float A)
+{
+	const FKerrDerivative K2 = KerrRhs(X + K1.DX * (0.5f * H), Q + K1.DQ * (0.5f * H), A);
+	const FKerrDerivative K3 = KerrRhs(X + K2.DX * (0.5f * H), Q + K2.DQ * (0.5f * H), A);
+	const FKerrDerivative K4 = KerrRhs(X + K3.DX * H, Q + K3.DQ * H, A);
+	const float W = H / 6.0f;
+	X += (K1.DX + 2.0f * (K2.DX + K3.DX) + K4.DX) * W;
+	Q += (K1.DQ + 2.0f * (K2.DQ + K3.DQ) + K4.DQ) * W;
+	T += (K1.DT + 2.0f * (K2.DT + K3.DT) + K4.DT) * W;
+}

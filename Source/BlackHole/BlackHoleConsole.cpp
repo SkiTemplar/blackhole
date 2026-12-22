@@ -1,0 +1,103 @@
+#include "BlackHole.h"
+#include "BlackHoleGameMode.h"
+#include "BlackHoleOrbitPawn.h"
+#include "BlackHoleSubsystem.h"
+#include "Engine/World.h"
+#include "HAL/IConsoleManager.h"
+#include "Kismet/GameplayStatics.h"
+#include "Misc/Paths.h"
+
+namespace
+{
+	using FSetter = TFunction<void(FBlackHoleParams&, double)>;
+
+	const TMap<FString, FSetter>& ParamSetters()
+	{
+		static const TMap<FString, FSetter> Setters = {
+			{ TEXT("spin"), [](FBlackHoleParams& P, double V) { P.Spin = V; } },
+			{ TEXT("mass"), [](FBlackHoleParams& P, double V) { P.MassSolar = V; } },
+			{ TEXT("eddington"), [](FBlackHoleParams& P, double V) { P.EddingtonRatio = V; } },
+			{ TEXT("outer"), [](FBlackHoleParams& P, double V) { P.DiskOuterRadius = V; } },
+			{ TEXT("timerate"), [](FBlackHoleParams& P, double V) { P.TimeRate = V; } },
+			{ TEXT("turbulence"), [](FBlackHoleParams& P, double V) { P.Turbulence = V; } },
+			{ TEXT("exposure"), [](FBlackHoleParams& P, double V) { P.ExposureEV = V; } },
+			{ TEXT("step"), [](FBlackHoleParams& P, double V) { P.StepScale = V; } },
+			{ TEXT("maxsteps"), [](FBlackHoleParams& P, double V) { P.MaxSteps = int32(V); } },
+			{ TEXT("disk"), [](FBlackHoleParams& P, double V) { P.bShowDisk = V != 0.0; } },
+			{ TEXT("shift"), [](FBlackHoleParams& P, double V) { P.bFrequencyShift = V != 0.0; } },
+			{ TEXT("sky"), [](FBlackHoleParams& P, double V) { P.bShowSky = V != 0.0; } },
+			{ TEXT("silhouette"), [](FBlackHoleParams& P, double V) { P.bSilhouette = V != 0.0; } },
+		};
+		return Setters;
+	}
+
+	bool SetCameraValue(UWorld* World, const FString& Name, double Value)
+	{
+		ABlackHoleOrbitPawn* Pawn = Cast<ABlackHoleOrbitPawn>(UGameplayStatics::GetPlayerPawn(World, 0));
+		if (!Pawn)
+		{
+			return false;
+		}
+		if (Name == TEXT("distance")) { Pawn->SetDistance(Value); return true; }
+		if (Name == TEXT("inclination")) { Pawn->SetInclination(Value); return true; }
+		if (Name == TEXT("azimuth")) { Pawn->SetAzimuth(Value); return true; }
+		if (Name == TEXT("fov")) { Pawn->SetFieldOfView(Value); return true; }
+		return false;
+	}
+
+	void SetValues(const TArray<FString>& Args, UWorld* World)
+	{
+		UBlackHoleSubsystem* Subsystem = World ? World->GetSubsystem<UBlackHoleSubsystem>() : nullptr;
+		if (!Subsystem)
+		{
+			UE_LOG(LogBlackHole, Error, TEXT("bh.Set: no hay simulación en marcha."));
+			return;
+		}
+
+		FBlackHoleParams Params = Subsystem->GetParams();
+		for (const FString& Arg : Args)
+		{
+			FString Name;
+			FString Text;
+			double Value = 0.0;
+			if (!Arg.Split(TEXT("="), &Name, &Text) || !LexTryParseString(Value, *Text))
+			{
+				UE_LOG(LogBlackHole, Error, TEXT("bh.Set: se esperaba nombre=valor y llegó '%s'."), *Arg);
+				continue;
+			}
+			Name.ToLowerInline();
+			if (const FSetter* Setter = ParamSetters().Find(Name))
+			{
+				(*Setter)(Params, Value);
+			}
+			else if (!SetCameraValue(World, Name, Value))
+			{
+				UE_LOG(LogBlackHole, Error, TEXT("bh.Set: parámetro desconocido '%s'."), *Name);
+			}
+		}
+		Subsystem->SetParams(Params);
+	}
+
+	void CaptureImage(const TArray<FString>& Args, UWorld* World)
+	{
+		UBlackHoleSubsystem* Subsystem = World ? World->GetSubsystem<UBlackHoleSubsystem>() : nullptr;
+		if (!Subsystem || Args.IsEmpty())
+		{
+			UE_LOG(LogBlackHole, Error, TEXT("Uso: bh.Capture <fichero.png> [fotogramas] [ui] [quit]"));
+			return;
+		}
+		const int32 Frames = Args.Num() > 1 ? FCString::Atoi(*Args[1]) : 1;
+		Subsystem->RequestCapture(FPaths::ConvertRelativePathToFull(Args[0]), Frames,
+			Args.Contains(TEXT("ui")), Args.Contains(TEXT("quit")));
+	}
+
+	FAutoConsoleCommandWithWorldAndArgs SetCommand(
+		TEXT("bh.Set"),
+		TEXT("Cambia parámetros: bh.Set spin=0.9 distance=40 inclination=80 ..."),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&SetValues));
+
+	FAutoConsoleCommandWithWorldAndArgs CaptureCommand(
+		TEXT("bh.Capture"),
+		TEXT("Guarda una captura tras acumular: bh.Capture <fichero.png> [fotogramas] [ui] [quit]"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&CaptureImage));
+}

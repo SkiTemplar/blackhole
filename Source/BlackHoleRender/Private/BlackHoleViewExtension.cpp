@@ -1,0 +1,290 @@
+#include "BlackHoleViewExtension.h"
+
+#include "Blackbody.h"
+#include "GlobalShader.h"
+#include "KerrGeodesic.h"
+#include "KerrPhysics.h"
+#include "Math/Halton.h"
+#include "PostProcess/PostProcessMaterialInputs.h"
+#include "RenderGraphUtils.h"
+#include "PixelShaderUtils.h"
+#include "ScreenPass.h"
+#include "ShaderParameterStruct.h"
+#include "SystemTextures.h"
+
+DECLARE_GPU_STAT_NAMED(BlackHoleTrace, TEXT("BlackHole Trace"));
+
+namespace
+{
+	constexpr int32 DiskTableSize = 512;
+	constexpr double BaseExposure = 0.3; // Deja margen para el lado que se acerca, más brillante.
+	constexpr double TurbulenceCycle = 4480.0; // 64 periodos de 70 M: ver DiskTurbulence en el shader.
+	constexpr uint32 MaxStillSamples = 1024;
+	constexpr uint32 MaxAnimatedSamples = 5; // Media móvil corta para no emborronar el giro.
+
+	class FBlackHoleTraceCS : public FGlobalShader
+	{
+	public:
+		DECLARE_GLOBAL_SHADER(FBlackHoleTraceCS);
+		SHADER_USE_PARAMETER_STRUCT(FBlackHoleTraceCS, FGlobalShader);
+
+		BEGIN_SHADER_PARAMETER_STRUCT(FParameters, )
+			SHADER_PARAMETER(FVector4f, TetradTime)
+			SHADER_PARAMETER(FVector4f, TetradForward)
+			SHADER_PARAMETER(FVector4f, TetradRight)
+			SHADER_PARAMETER(FVector4f, TetradUp)
+			SHADER_PARAMETER(FVector3f, CameraPosition)
+			SHADER_PARAMETER(float, Spin)
+			SHADER_PARAMETER(FVector2f, Jitter)
+			SHADER_PARAMETER(FVector2f, TanHalfFov)
+			SHADER_PARAMETER(FIntPoint, OutputSize)
+			SHADER_PARAMETER(float, HorizonRadius)
+			SHADER_PARAMETER(float, EscapeRadius)
+			SHADER_PARAMETER(float, StepScale)
+			SHADER_PARAMETER(int32, MaxSteps)
+			SHADER_PARAMETER(float, DiskInnerRadius)
+			SHADER_PARAMETER(float, DiskOuterRadius)
+			SHADER_PARAMETER(float, SimulationTime)
+			SHADER_PARAMETER(float, Turbulence)
+			SHADER_PARAMETER(float, ReferenceLogLuminance)
+			SHADER_PARAMETER(float, ExposureScale)
+			SHADER_PARAMETER(float, HistoryWeight)
+			SHADER_PARAMETER(uint32, bShowDisk)
+			SHADER_PARAMETER(uint32, bFrequencyShift)
+			SHADER_PARAMETER(uint32, bShowSky)
+			SHADER_PARAMETER(uint32, bSilhouette)
+			SHADER_PARAMETER(int32, DiskTableSize)
+			SHADER_PARAMETER(int32, BlackbodyTableSize)
+			SHADER_PARAMETER(float, BlackbodyMinTemperature)
+			SHADER_PARAMETER(float, BlackbodyMaxTemperature)
+			SHADER_PARAMETER_RDG_BUFFER_SRV(StructuredBuffer<float>, DiskTemperatureTable)
+			SHADER_PARAMETER_RDG_BUFFER_SRV(StructuredBuffer<float4>, BlackbodyTable)
+			SHADER_PARAMETER_RDG_TEXTURE(Texture2D<float4>, HistoryTexture)
+			SHADER_PARAMETER_RDG_TEXTURE_UAV(RWTexture2D<float4>, OutputTexture)
+		END_SHADER_PARAMETER_STRUCT()
+
+		static bool ShouldCompilePermutation(const FGlobalShaderPermutationParameters& Parameters)
+		{
+			return IsFeatureLevelSupported(Parameters.Platform, ERHIFeatureLevel::SM5);
+		}
+	};
+
+	class FBlackHoleCompositePS : public FGlobalShader
+	{
+	public:
+		DECLARE_GLOBAL_SHADER(FBlackHoleCompositePS);
+		SHADER_USE_PARAMETER_STRUCT(FBlackHoleCompositePS, FGlobalShader);
+
+		BEGIN_SHADER_PARAMETER_STRUCT(FParameters, )
+			SHADER_PARAMETER_STRUCT_REF(FViewUniformShaderParameters, View)
+			SHADER_PARAMETER_RDG_TEXTURE(Texture2D<float4>, TraceTexture)
+			SHADER_PARAMETER(FIntPoint, OutputOffset)
+			RENDER_TARGET_BINDING_SLOTS()
+		END_SHADER_PARAMETER_STRUCT()
+
+		static bool ShouldCompilePermutation(const FGlobalShaderPermutationParameters& Parameters)
+		{
+			return IsFeatureLevelSupported(Parameters.Platform, ERHIFeatureLevel::SM5);
+		}
+	};
+
+	IMPLEMENT_GLOBAL_SHADER(FBlackHoleTraceCS, "/BlackHole/BlackHoleTrace.usf", "MainCS", SF_Compute);
+	IMPLEMENT_GLOBAL_SHADER(FBlackHoleCompositePS, "/BlackHole/BlackHoleComposite.usf", "MainPS", SF_Pixel);
+
+	/** Unreal es levógiro: se invierte Y para trabajar en ejes dextrógiros. */
+	FVector3d ToPhysical(const FVector& V)
+	{
+		return FVector3d(V.X, -V.Y, V.Z);
+	}
+
+	/** Temperatura del disco, uniforme en log(r) desde la ISCO hasta el borde exterior. */
+	TSharedPtr<const TArray<float>, ESPMode::ThreadSafe> BuildDiskTable(const FBlackHoleParams& P)
+	{
+		TSharedRef<TArray<float>, ESPMode::ThreadSafe> Table = MakeShared<TArray<float>, ESPMode::ThreadSafe>();
+		Table->Reserve(DiskTableSize);
+		const double Inner = Kerr::IscoRadius(P.Spin);
+		const double LogRange = FMath::Loge(P.DiskOuterRadius / Inner);
+		for (int32 I = 0; I < DiskTableSize; ++I)
+		{
+			const double R = Inner * FMath::Exp(LogRange * I / (DiskTableSize - 1));
+			Table->Add(float(Kerr::DiskTemperature(R, P.Spin, P.MassSolar, P.EddingtonRatio)));
+		}
+		return Table;
+	}
+
+	FVector2f SampleJitter(uint32 Index)
+	{
+		const uint32 Wrapped = Index % MaxStillSamples;
+		return Wrapped == 0
+			? FVector2f::ZeroVector
+			: FVector2f(Halton(Wrapped, 2) - 0.5f, Halton(Wrapped, 3) - 0.5f);
+	}
+}
+
+FBlackHoleViewExtension::FBlackHoleViewExtension(const FAutoRegister& AutoRegister, UWorld* InWorld)
+	: FWorldSceneViewExtension(AutoRegister, InWorld)
+{
+}
+
+void FBlackHoleViewExtension::SetState(const FBlackHoleParams& InParams, double InSimulationTime)
+{
+	check(IsInGameThread());
+	Params = InParams.Sanitized();
+	SimulationTime = InSimulationTime;
+}
+
+void FBlackHoleViewExtension::SetupView(FSceneViewFamily& InViewFamily, FSceneView& InView)
+{
+	const FVector3d Position = ToPhysical(InView.ViewLocation) / UnrealUnitsPerM;
+	const FMatrix ViewProjection = InView.ViewMatrices.GetViewProjectionMatrix();
+	const FMatrix& Projection = InView.ViewMatrices.GetProjectionMatrix();
+
+	if (!DiskTemperatures || Params != LastParams)
+	{
+		DiskTemperatures = BuildDiskTable(Params);
+	}
+
+	FBlackHoleFrame NewFrame;
+	NewFrame.Params = Params;
+	NewFrame.DiskTemperatures = DiskTemperatures;
+	NewFrame.SimulationTime = float(FMath::Fmod(SimulationTime, TurbulenceCycle) + TurbulenceCycle);
+	NewFrame.bValid = Position.Length() >= MinCameraRadius;
+	NewFrame.bResetHistory = !bHasLastFrame || Params != LastParams || !ViewProjection.Equals(LastViewProjection, 1e-6);
+
+	if (NewFrame.bValid)
+	{
+		const FMatrix& View = InView.ViewMatrices.GetViewMatrix();
+		const KerrGeodesic::FTetrad Tetrad = KerrGeodesic::MakeStaticTetrad(
+			Position,
+			ToPhysical(View.GetColumn(2)),
+			ToPhysical(View.GetColumn(0)),
+			ToPhysical(View.GetColumn(1)),
+			-Params.Spin);
+		NewFrame.TetradTime = FVector4f(Tetrad.Time);
+		NewFrame.TetradForward = FVector4f(Tetrad.Forward);
+		NewFrame.TetradRight = FVector4f(Tetrad.Right);
+		NewFrame.TetradUp = FVector4f(Tetrad.Up);
+		NewFrame.TanHalfFov = FVector2f(float(1.0 / Projection.M[0][0]), float(1.0 / Projection.M[1][1]));
+		NewFrame.CameraPosition = FVector3f(Tetrad.Position);
+		NewFrame.EscapeRadius = float(FMath::Max(1000.0, 4.0 * Position.Length()));
+		NewFrame.ReferenceLogLuminance = Blackbody::Evaluate(FMath::Max(
+			Blackbody::MinVisibleTemperature,
+			Kerr::PeakPolarTemperature(Params.Spin, Params.MassSolar, Params.EddingtonRatio))).W;
+	}
+
+	LastParams = Params;
+	LastViewProjection = ViewProjection;
+	bHasLastFrame = true;
+
+	ENQUEUE_RENDER_COMMAND(BlackHoleSetFrame)(
+		[Self = StaticCastSharedRef<FBlackHoleViewExtension>(AsShared()), NewFrame = MoveTemp(NewFrame)](FRHICommandListImmediate&)
+		{
+			// Si un fotograma no llega a pintarse, su reinicio pendiente no se pierde.
+			const bool bPendingReset = Self->Frame.bResetHistory;
+			Self->Frame = NewFrame;
+			Self->Frame.bResetHistory |= bPendingReset;
+		});
+}
+
+void FBlackHoleViewExtension::SubscribeToPostProcessingPass(EPostProcessingPass Pass, const FSceneView& InView,
+	FPostProcessingPassDelegateArray& InOutPassCallbacks, bool bIsPassEnabled)
+{
+	if (Pass == EPostProcessingPass::MotionBlur && InView.GetFeatureLevel() >= ERHIFeatureLevel::SM5)
+	{
+		InOutPassCallbacks.Add(FPostProcessingPassDelegate::CreateSP(
+			StaticCastSharedRef<FBlackHoleViewExtension>(AsShared()), &FBlackHoleViewExtension::Render_RenderThread));
+	}
+}
+
+FScreenPassTexture FBlackHoleViewExtension::Render_RenderThread(FRDGBuilder& GraphBuilder, const FSceneView& View,
+	const FPostProcessMaterialInputs& Inputs)
+{
+	if (!Frame.bValid)
+	{
+		return Inputs.ReturnUntouchedSceneColorForPostProcessing(GraphBuilder);
+	}
+
+	RDG_EVENT_SCOPE_STAT(GraphBuilder, BlackHoleTrace, "BlackHole");
+	RDG_GPU_STAT_SCOPE(GraphBuilder, BlackHoleTrace);
+
+	const FScreenPassTexture SceneColor = FScreenPassTexture::CopyFromSlice(
+		GraphBuilder, Inputs.GetInput(EPostProcessMaterialInput::SceneColor));
+	const FIntPoint Size = SceneColor.ViewRect.Size();
+	const FBlackHoleParams& P = Frame.Params;
+	const FGlobalShaderMap* ShaderMap = GetGlobalShaderMap(View.GetFeatureLevel());
+
+	const bool bAnimated = P.bShowDisk && !P.bSilhouette && P.Turbulence > 0.0 && P.TimeRate > 0.0;
+	if (Frame.bResetHistory || !History || History->GetDesc().Extent != Size)
+	{
+		HistorySamples = 0;
+	}
+	Frame.bResetHistory = false;
+
+	const uint32 PreviousSamples = FMath::Min(HistorySamples, (bAnimated ? MaxAnimatedSamples : MaxStillSamples) - 1);
+	const FRDGTextureRef HistoryTexture = PreviousSamples > 0
+		? GraphBuilder.RegisterExternalTexture(History)
+		: GSystemTextures.GetBlackDummy(GraphBuilder);
+	const FRDGTextureRef TraceTexture = GraphBuilder.CreateTexture(
+		FRDGTextureDesc::Create2D(Size, PF_A32B32G32R32F, FClearValueBinding::None, TexCreate_ShaderResource | TexCreate_UAV),
+		TEXT("BlackHole.Trace"));
+
+	FBlackHoleTraceCS::FParameters* Trace = GraphBuilder.AllocParameters<FBlackHoleTraceCS::FParameters>();
+	Trace->TetradTime = Frame.TetradTime;
+	Trace->TetradForward = Frame.TetradForward;
+	Trace->TetradRight = Frame.TetradRight;
+	Trace->TetradUp = Frame.TetradUp;
+	Trace->CameraPosition = Frame.CameraPosition;
+	Trace->Spin = float(P.Spin);
+	Trace->Jitter = SampleJitter(HistorySamples);
+	Trace->TanHalfFov = Frame.TanHalfFov;
+	Trace->OutputSize = Size;
+	Trace->HorizonRadius = float(Kerr::HorizonRadius(P.Spin));
+	Trace->EscapeRadius = Frame.EscapeRadius;
+	Trace->StepScale = float(P.StepScale);
+	Trace->MaxSteps = P.MaxSteps;
+	Trace->DiskInnerRadius = float(Kerr::IscoRadius(P.Spin));
+	Trace->DiskOuterRadius = float(P.DiskOuterRadius);
+	Trace->SimulationTime = Frame.SimulationTime;
+	Trace->Turbulence = float(P.Turbulence);
+	Trace->ReferenceLogLuminance = Frame.ReferenceLogLuminance;
+	Trace->ExposureScale = float(BaseExposure * FMath::Pow(2.0, P.ExposureEV));
+	Trace->HistoryWeight = float(PreviousSamples) / float(PreviousSamples + 1);
+	Trace->bShowDisk = P.bShowDisk;
+	Trace->bFrequencyShift = P.bFrequencyShift;
+	Trace->bShowSky = P.bShowSky;
+	Trace->bSilhouette = P.bSilhouette;
+	Trace->DiskTableSize = DiskTableSize;
+	Trace->BlackbodyTableSize = Blackbody::TableSize;
+	Trace->BlackbodyMinTemperature = float(Blackbody::MinTemperature);
+	Trace->BlackbodyMaxTemperature = float(Blackbody::MaxTemperature);
+	Trace->DiskTemperatureTable = GraphBuilder.CreateSRV(
+		CreateStructuredBuffer(GraphBuilder, TEXT("BlackHole.DiskTemperature"), *Frame.DiskTemperatures));
+	Trace->BlackbodyTable = GraphBuilder.CreateSRV(
+		CreateStructuredBuffer(GraphBuilder, TEXT("BlackHole.Blackbody"), Blackbody::GetTable()));
+	Trace->HistoryTexture = HistoryTexture;
+	Trace->OutputTexture = GraphBuilder.CreateUAV(TraceTexture);
+
+	FComputeShaderUtils::AddPass(GraphBuilder, RDG_EVENT_NAME("KerrTrace %dx%d", Size.X, Size.Y),
+		TShaderMapRef<FBlackHoleTraceCS>(ShaderMap), Trace, FComputeShaderUtils::GetGroupCount(Size, 8));
+
+	++HistorySamples;
+	GraphBuilder.QueueTextureExtraction(TraceTexture, &History);
+	AccumulatedSamples.store(int32(PreviousSamples + 1), std::memory_order_relaxed);
+
+	FScreenPassRenderTarget Output = Inputs.OverrideOutput;
+	if (!Output.IsValid())
+	{
+		Output = FScreenPassRenderTarget::CreateFromInput(
+			GraphBuilder, SceneColor, ERenderTargetLoadAction::ENoAction, TEXT("BlackHole.SceneColor"));
+	}
+
+	FBlackHoleCompositePS::FParameters* Composite = GraphBuilder.AllocParameters<FBlackHoleCompositePS::FParameters>();
+	Composite->View = View.ViewUniformBuffer;
+	Composite->TraceTexture = TraceTexture;
+	Composite->OutputOffset = Output.ViewRect.Min;
+	Composite->RenderTargets[0] = Output.GetRenderTargetBinding();
+	FPixelShaderUtils::AddFullscreenPass(GraphBuilder, ShaderMap, RDG_EVENT_NAME("Composite"),
+		TShaderMapRef<FBlackHoleCompositePS>(ShaderMap), Composite, Output.ViewRect);
+
+	return FScreenPassTexture(Output);
+}

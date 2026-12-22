@@ -1,0 +1,51 @@
+# BlackHole
+
+Visualizador de un agujero negro de Kerr en Unreal Engine 5.6. Cada píxel integra en la GPU
+la geodésica nula del fotón que llega a la cámara; la distorsión no es un efecto de pantalla.
+
+## Qué se calcula
+
+- **Curvatura de la luz**: ecuaciones de Hamilton en coordenadas de Kerr-Schild, con RK4 y paso
+  proporcional al radio. Espín ajustable entre -0,998 y 0,998 (0 = Schwarzschild).
+- **Disco de acreción**: disco fino y opaco de Page y Thorne (1974), desde la ISCO, con color de
+  cuerpo negro (ley de Planck y funciones CIE 1931).
+- **Desplazamiento de frecuencia**: Doppler y gravitatorio exactos para gas en órbita circular.
+- **Retardo de la luz**: cada punto del disco se ve en el instante en que emitió.
+
+## Qué es ilustrativo
+
+- La turbulencia del disco (el modelo analítico es axisimétrico); con el deslizador a 0 desaparece.
+- El cielo: estrellas y banda galáctica procedimentales, no un catálogo. Su brillo respecto al disco es libre.
+- La exposición es relativa al pico del disco; no representa el brillo absoluto.
+- La cámara es un observador estático: al moverla no se añade aberración por su velocidad.
+
+## Uso
+
+Abrir `BlackHole.uproject` y pulsar *Play*.
+
+| Control | Acción |
+|---|---|
+| Arrastrar con el botón izquierdo | Orbitar |
+| Rueda | Acercar o alejar |
+| `Espacio` | Pausar; la imagen acumula hasta 1024 muestras por píxel |
+| `H` | Mostrar u ocultar el panel |
+| `C` | Guardar una captura en `Saved/Screenshots` |
+
+Consola: `bh.Set spin=0.9 distance=40 inclination=80` y `bh.Capture <fichero.png> [fotogramas] [ui] [quit]`.
+
+## Compilar y probar
+
+```powershell
+powershell -File Tools/build.ps1                  # editor (Development)
+powershell -File Tools/build.ps1 -Target Game     # juego
+powershell -File Tools/test.ps1                   # Automation Tests sin interfaz
+```
+
+Con el editor abierto, la compilación por línea de comandos falla por Live Coding: cerrarlo antes.
+
+Validar la sombra trazada en GPU contra el borde analítico (tolerancia de 1 píxel):
+
+```powershell
+powershell -File Tools/capturar.ps1 -Salida .scratch\s.png -Parametros 'spin=0.9 distance=30 inclination=90 fov=50 silhouette=1'
+uv run --with pillow --with numpy python Tools/validar_sombra.py .scratch\s.png 0.9 30 50
+```

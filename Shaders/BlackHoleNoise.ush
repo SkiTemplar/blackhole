@@ -1,0 +1,50 @@
+#pragma once
+
+uint3 BlackHolePcg3d(uint3 V)
+{
+	V = V * 1664525u + 1013904223u;
+	V.x += V.y * V.z;
+	V.y += V.z * V.x;
+	V.z += V.x * V.y;
+	V ^= V >> 16u;
+	V.x += V.y * V.z;
+	V.y += V.z * V.x;
+	V.z += V.x * V.y;
+	return V;
+}
+
+float3 BlackHoleHash(int3 Cell)
+{
+	return float3(BlackHolePcg3d(uint3(Cell + 32768)) >> 8u) / 16777216.0f;
+}
+
+float BlackHoleValueNoise(float3 P)
+{
+	const int3 Cell = int3(floor(P));
+	const float3 F = frac(P);
+	const float3 W = F * F * (3.0f - 2.0f * F);
+	float Result = 0.0f;
+	for (int I = 0; I < 8; ++I)
+	{
+		const int3 Corner = int3(I & 1, (I >> 1) & 1, (I >> 2) & 1);
+		const float3 Weight = lerp(1.0f - W, W, float3(Corner));
+		Result += BlackHoleHash(Cell + Corner).x * Weight.x * Weight.y * Weight.z;
+	}
+	return Result;
+}
+
+/** Ruido fractal en [0, 1]. */
+float BlackHoleFbm(float3 P, int Octaves)
+{
+	float Sum = 0.0f;
+	float Amplitude = 0.5f;
+	float Total = 0.0f;
+	for (int I = 0; I < Octaves; ++I)
+	{
+		Sum += Amplitude * BlackHoleValueNoise(P);
+		Total += Amplitude;
+		Amplitude *= 0.5f;
+		P = P * 2.03f + 17.1f;
+	}
+	return Sum / Total;
+}
