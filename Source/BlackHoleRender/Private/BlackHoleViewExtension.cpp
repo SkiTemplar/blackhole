@@ -47,11 +47,14 @@ namespace
 			SHADER_PARAMETER(float, DiskOuterRadius)
 			SHADER_PARAMETER(float, SimulationTime)
 			SHADER_PARAMETER(float, Turbulence)
+			SHADER_PARAMETER(float, DiskDetail)
+			SHADER_PARAMETER(float, PixelAngle)
 			SHADER_PARAMETER(float, ReferenceLogLuminance)
 			SHADER_PARAMETER(float, ExposureScale)
 			SHADER_PARAMETER(float, HistoryWeight)
 			SHADER_PARAMETER(uint32, bShowDisk)
 			SHADER_PARAMETER(uint32, bFrequencyShift)
+			SHADER_PARAMETER(uint32, bLimbDarkening)
 			SHADER_PARAMETER(uint32, bShowSky)
 			SHADER_PARAMETER(uint32, bSilhouette)
 			SHADER_PARAMETER(int32, DiskTableSize)
@@ -229,7 +232,7 @@ FScreenPassTexture FBlackHoleViewExtension::Render_RenderThread(FRDGBuilder& Gra
 	const FBlackHoleParams& P = Frame.Params;
 	const FGlobalShaderMap* ShaderMap = GetGlobalShaderMap(View.GetFeatureLevel());
 
-	const bool bAnimated = P.bShowDisk && !P.bSilhouette && P.Turbulence > 0.0 && P.TimeRate > 0.0;
+	const bool bAnimated = P.bShowDisk && !P.bSilhouette && (P.Turbulence > 0.0 || P.DiskDetail > 0.0) && P.TimeRate > 0.0;
 	if (Frame.bResetHistory || !History || History->GetDesc().Extent != Size)
 	{
 		HistorySamples = 0;
@@ -262,11 +265,14 @@ FScreenPassTexture FBlackHoleViewExtension::Render_RenderThread(FRDGBuilder& Gra
 	Trace->DiskOuterRadius = float(P.DiskOuterRadius);
 	Trace->SimulationTime = Frame.SimulationTime;
 	Trace->Turbulence = float(P.Turbulence);
+	Trace->DiskDetail = float(P.DiskDetail);
+	Trace->PixelAngle = 2.0f * Frame.TanHalfFov.X / float(Size.X);
 	Trace->ReferenceLogLuminance = Frame.ReferenceLogLuminance;
 	Trace->ExposureScale = float(BaseExposure);
 	Trace->HistoryWeight = float(PreviousSamples) / float(PreviousSamples + 1);
 	Trace->bShowDisk = P.bShowDisk;
 	Trace->bFrequencyShift = P.bFrequencyShift;
+	Trace->bLimbDarkening = P.bLimbDarkening;
 	Trace->bShowSky = P.bShowSky;
 	Trace->bSilhouette = P.bSilhouette;
 	Trace->DiskTableSize = DiskTableSize;

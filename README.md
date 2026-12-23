@@ -10,13 +10,16 @@ la geodésica nula del fotón que llega a la cámara; la distorsión no es un ef
 - **Disco de acreción**: disco fino y opaco de Page y Thorne (1974), desde la ISCO, con color de
   cuerpo negro (ley de Planck y funciones CIE 1931).
 - **Desplazamiento de frecuencia**: Doppler y gravitatorio exactos para gas en órbita circular.
+- **Oscurecimiento de borde**: ley de Chandrasekhar para una atmósfera dominada por dispersión.
 - **Retardo de la luz**: cada punto del disco se ve en el instante en que emitió.
 
 ## Qué es ilustrativo
 
-- La turbulencia del disco (el modelo analítico es axisimétrico); con el deslizador a 0 desaparece.
+- La turbulencia y el detalle fino del disco (el modelo analítico es axisimétrico); con los deslizadores a 0 desaparecen.
+- El acabado: exposición automática, resplandor, gradación de color y grano.
 - El cielo: estrellas y banda galáctica procedimentales, no un catálogo. Su brillo respecto al disco es libre.
 - La exposición es relativa al pico del disco; no representa el brillo absoluto.
+- El modo científico (`bh.Set scientific=1`) apaga turbulencia, detalle y acabado sin perder los valores elegidos.
 - La cámara es un observador estático: al moverla no se añade aberración por su velocidad.
 
 ## Uso

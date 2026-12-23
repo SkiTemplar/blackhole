@@ -112,6 +112,12 @@ namespace Kerr
 		return FMath::Max(0.0, Shape / (4.0 * UE_DOUBLE_PI * R));
 	}
 
+	double LimbDarkening(double Mu)
+	{
+		constexpr double Slope = 2.06;
+		return (1.0 + Slope * Mu) / (1.0 + 2.0 * Slope / 3.0);
+	}
+
 	double GravitationalRadiusMeters(double MassSolar)
 	{
 		return SolarGravParameter * MassSolar / FMath::Square(SpeedOfLight);

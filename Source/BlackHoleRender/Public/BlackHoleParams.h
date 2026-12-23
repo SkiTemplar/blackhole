@@ -11,11 +11,13 @@ struct FBlackHoleParams
 	double DiskOuterRadius = 18.0;
 	double TimeRate = 4.0;          // Unidades de G M / c^3 por segundo real.
 	double Turbulence = 0.35;       // Modulación ilustrativa de la temperatura; 0 = disco analítico.
+	double DiskDetail = 0.7;        // Filamentos y borde deshilachado, también ilustrativos.
 	double ExposureEV = 0.0;
 	double StepScale = 0.08;        // Longitud del paso RK4 en fracciones del radio.
 	int32 MaxSteps = 600;
 	bool bShowDisk = true;
 	bool bFrequencyShift = true;    // Doppler y desplazamiento gravitatorio.
+	bool bLimbDarkening = true;     // Atmósfera dominada por dispersión de electrones.
 	bool bShowSky = true;
 	bool bScientific = false;       // Apaga todo lo ilustrativo sin perder los valores elegidos.
 	bool bAutoExposure = true;

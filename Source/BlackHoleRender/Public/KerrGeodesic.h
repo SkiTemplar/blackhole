@@ -59,6 +59,15 @@ namespace KerrGeodesic
 	/** Constante de Carter, con E = 1. */
 	BLACKHOLERENDER_API double CarterConstant(const FState& State, double TraceSpin);
 
+	/**
+	 * Energía, con E = 1 en el infinito, que mide el gas del disco para el fotón real cuyo rayo
+	 * trazado es State. El punto debe estar en el ecuador. Spin es el del agujero, no TraceSpin.
+	 */
+	BLACKHOLERENDER_API double DiskEmittedEnergy(const FState& State, double Spin);
+
+	/** Coseno, en el sistema del gas, entre ese fotón y la normal del disco. */
+	BLACKHOLERENDER_API double DiskEmissionCosine(const FState& State, double Spin);
+
 	/** Avanza State hasta que cae por el horizonte o supera EscapeRadius alejándose. */
 	BLACKHOLERENDER_API EOutcome Trace(FState& State, double TraceSpin, double StepScale, double EscapeRadius, int32 MaxSteps);
 

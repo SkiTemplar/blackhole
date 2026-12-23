@@ -19,11 +19,14 @@ float DiskInnerRadius;
 float DiskOuterRadius;
 float SimulationTime;
 float Turbulence;
+float DiskDetail;
+float PixelAngle;
 float ReferenceLogLuminance;
 float ExposureScale;
 float HistoryWeight;
 uint bShowDisk;
 uint bFrequencyShift;
+uint bLimbDarkening;
 uint bShowSky;
 uint bSilhouette;
 int DiskTableSize;
@@ -71,6 +74,24 @@ float DiskTurbulence(float R, float Phi, float Omega, float Time)
 	return clamp((Sum - 0.5f) * 3.5f, -1.0f, 1.0f);
 }
 
+/** Filamentos ilustrativos, finos en radio y alargados en el sentido del giro, en [-1, 1]. */
+float DiskFilaments(float R, float Phi, float Omega, float Time, float Warp)
+{
+	const float Period = 35.0f; // Divisor del ciclo del reloj, como en DiskTurbulence.
+	float Sum = 0.0f;
+	for (int I = 0; I < 2; ++I)
+	{
+		const float Phase = Time / Period + 0.5f * I;
+		const float Age = frac(Phase);
+		const float Angle = Phi - Omega * (Age - 0.5f) * Period;
+		const float3 P = float3(6.0f * cos(Angle), 6.0f * sin(Angle),
+			7.0f * R + 1.6f * Warp + 53.0f * I + 11.0f * fmod(floor(Phase), 64.0f));
+		const float Ridge = 1.0f - abs(2.0f * BlackHoleFbm(P, 3) - 1.0f);
+		Sum += (1.0f - abs(2.0f * Age - 1.0f)) * Ridge;
+	}
+	return clamp((Sum - 0.75f) * 4.0f, -1.0f, 1.0f);
+}
+
 /** Emisión observada del disco y cobertura (en W) en el punto X del plano ecuatorial. */
 float4 ShadeDisk(float3 X, float3 Q, float TravelTime, float LocalEnergy)
 {
@@ -84,26 +105,39 @@ float4 ShadeDisk(float3 X, float3 Q, float TravelTime, float LocalEnergy)
 	const int I = min(int(U), DiskTableSize - 2);
 	float Temperature = lerp(DiskTemperatureTable[I], DiskTemperatureTable[I + 1], U - I);
 
+	// Mismas fórmulas que DiskEmittedEnergy y DiskEmissionCosine en KerrGeodesic.cpp.
+	// El fotón real recorre el rayo al revés: su momento angular es el opuesto al trazado.
 	const float R32 = R * sqrt(R);
 	const float Omega = 1.0f / (R32 + Spin);
-	if (Turbulence > 0.0f)
-	{
-		Temperature *= 1.0f + 0.35f * Turbulence
-			* DiskTurbulence(R, atan2(X.y, X.x), Omega, SimulationTime - TravelTime);
-	}
+	const float Lambda = -(X.x * Q.y - X.y * Q.x);
+	const float Ut = (1.0f + Spin / R32) / sqrt(1.0f - 3.0f / R + 2.0f * Spin / R32);
+	const float EmittedEnergy = Ut * (1.0f - Omega * Lambda);
+	const float Mu = saturate(abs(Q.z) / EmittedEnergy);
 
-	float Shift = 1.0f;
-	if (bFrequencyShift)
+	float Edge = R / DiskOuterRadius;
+	if (Turbulence > 0.0f || DiskDetail > 0.0f)
 	{
-		// El fotón real recorre el rayo al revés: su momento angular es el opuesto al trazado.
-		const float Lambda = -(X.x * Q.y - X.y * Q.x);
-		const float Ut = (1.0f + Spin / R32) / sqrt(1.0f - 3.0f / R + 2.0f * Spin / R32);
-		Shift = LocalEnergy / (Ut * (1.0f - Omega * Lambda));
+		const float Phi = atan2(X.y, X.x);
+		const float Time = SimulationTime - TravelTime;
+		const float Coarse = DiskTurbulence(R, Phi, Omega, Time);
+		Temperature *= 1.0f + 0.35f * Turbulence * Coarse;
+		if (DiskDetail > 0.0f)
+		{
+			// Los filamentos se apagan cuando son más finos que el píxel proyectado sobre el disco.
+			const float Footprint = PixelAngle * length(CameraPosition) / max(Mu, 0.4f);
+			const float Resolved = 1.0f - smoothstep(0.05f, 0.14f, Footprint);
+			const float Fine = Resolved > 0.0f ? Resolved * DiskFilaments(R, Phi, Omega, Time, Coarse) : 0.0f;
+			Temperature *= 1.0f + 0.14f * DiskDetail * Fine;
+			const float Erosion = 0.5f - 0.5f * (0.65f * Coarse + 0.35f * Fine);
+			Edge += 0.35f * DiskDetail * Erosion * smoothstep(0.5f, 0.95f, Edge);
+		}
 	}
 
 	// I_nu / nu^3 es invariante: un cuerpo negro a T se observa como otro a g T.
-	const float Coverage = 1.0f - smoothstep(0.88f * DiskOuterRadius, DiskOuterRadius, R);
-	return float4(BlackbodyRadiance(Shift * Temperature, ReferenceLogLuminance), 1.0f) * Coverage;
+	const float Shift = bFrequencyShift ? LocalEnergy / EmittedEnergy : 1.0f;
+	const float Limb = bLimbDarkening ? (1.0f + 2.06f * Mu) / (1.0f + 2.06f * 2.0f / 3.0f) : 1.0f;
+	const float Coverage = 1.0f - smoothstep(0.88f, 1.0f, Edge);
+	return float4(BlackbodyRadiance(Shift * Temperature, ReferenceLogLuminance) * Limb, 1.0f) * Coverage;
 }
 
 float3 StarLayer(float3 Direction, float CellsPerUnit, float Density, float Brightness, float Shift, float Sigma)

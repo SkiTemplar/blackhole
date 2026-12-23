@@ -19,10 +19,12 @@ bool FScientificModeTest::RunTest(const FString& Parameters)
 	Params.bScientific = true;
 	const FBlackHoleParams Shown = Params.Effective();
 	TestEqual(TEXT("Sin turbulencia"), Shown.Turbulence, 0.0);
+	TestEqual(TEXT("Sin detalle fino"), Shown.DiskDetail, 0.0);
 	TestEqual(TEXT("Sin resplandor"), Shown.BloomStrength, 0.0);
 	TestEqual(TEXT("Sin gradación"), Shown.Grading, 0.0);
 	TestEqual(TEXT("Sin grano"), Shown.Grain, 0.0);
 	TestFalse(TEXT("Exposición fija"), Shown.bAutoExposure);
+	TestTrue(TEXT("El oscurecimiento de borde es físico y se conserva"), Shown.bLimbDarkening);
 	TestEqual(TEXT("La física se conserva"), Shown.Spin, 0.7);
 	TestEqual(TEXT("La exposición manual se conserva"), Shown.ExposureEV, 1.5);
 	TestTrue(TEXT("Los valores elegidos no se pierden"), Params.Grading > 0.0);

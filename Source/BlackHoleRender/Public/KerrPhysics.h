@@ -43,6 +43,12 @@ namespace Kerr
 	 */
 	BLACKHOLERENDER_API double PageThorneFlux(double R, double A);
 
+	/**
+	 * Intensidad emitida con coseno Mu respecto a la normal, relativa a la isótropa del mismo
+	 * flujo: ley de Chandrasekhar para una atmósfera dominada por dispersión, 1 + 2,06 mu.
+	 */
+	BLACKHOLERENDER_API double LimbDarkening(double Mu);
+
 	/** Radio gravitatorio G M / c^2 en metros. */
 	BLACKHOLERENDER_API double GravitationalRadiusMeters(double MassSolar);
 

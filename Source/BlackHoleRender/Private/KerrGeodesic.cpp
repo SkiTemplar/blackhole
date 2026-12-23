@@ -128,6 +128,20 @@ namespace KerrGeodesic
 		return PTheta * PTheta + CosTheta * CosTheta * (Lz * Lz / (SinTheta * SinTheta) - A * A);
 	}
 
+	double DiskEmittedEnergy(const FState& State, double Spin)
+	{
+		const double R = Radius(State.X, Spin);
+		// El fotón real recorre el rayo al revés: su momento angular es el opuesto al trazado.
+		return Kerr::OrbitalTimeComponent(R, Spin)
+			* (1.0 + Kerr::OrbitalFrequency(R, Spin) * AngularMomentum(State));
+	}
+
+	double DiskEmissionCosine(const FState& State, double Spin)
+	{
+		// En el ecuador, la componente normal del momento es p_theta / r = -Q_z.
+		return FMath::Abs(State.Q.Z) / DiskEmittedEnergy(State, Spin);
+	}
+
 	EOutcome Trace(FState& State, double A, double StepScale, double EscapeRadius, int32 MaxSteps)
 	{
 		const double Horizon = Kerr::HorizonRadius(A);

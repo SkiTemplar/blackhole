@@ -248,3 +248,44 @@ bool FBlackbodyTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Rayleigh-Jeans"), Slope, 1.0, 1e-3);
 	return true;
 }
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDiskEmissionTest, "BlackHole.Kerr.Emision", TestFlags)
+bool FDiskEmissionTest::RunTest(const FString& Parameters)
+{
+	// Sin espín, el gas es un observador que se mueve a V respecto al estático: Doppler y aberración.
+	constexpr double R = 9.0;
+	const double Lapse = FMath::Sqrt(1.0 - 2.0 / R);
+	const double V = Kerr::OrbitalFrequency(R, 0.0) * R / Lapse;
+	const double Gamma = 1.0 / FMath::Sqrt(1.0 - V * V);
+	for (const FVector3d Raw : { FVector3d(1, 0, 1), FVector3d(0.2, 0.9, 0.3), FVector3d(-0.4, -0.8, 0.5), FVector3d(0, 0, -1) })
+	{
+		const FVector3d N = Raw.GetSafeNormal();
+		const KerrGeodesic::FState State = KerrGeodesic::MakeRay(EquatorialTetrad(R, 0.0), N);
+		// El fotón real viaja en la dirección -N.
+		const double Boost = Gamma * (1.0 + V * N.Y);
+		TestEqual(TEXT("Energía en el sistema del gas"), KerrGeodesic::DiskEmittedEnergy(State, 0.0) * Lapse / Boost, 1.0, 1e-9);
+		TestEqual(TEXT("Coseno de emisión"), KerrGeodesic::DiskEmissionCosine(State, 0.0), FMath::Abs(N.Z) / Boost, 1e-9);
+	}
+
+	// Con espín, contra la constante de Carter: en el ecuador vale p_theta^2.
+	for (const double Spin : { -0.9, 0.5, 0.998 })
+	{
+		const KerrGeodesic::FState State = KerrGeodesic::MakeRay(
+			EquatorialTetrad(12.0, Spin), FVector3d(0.5, 0.6, 0.7).GetSafeNormal());
+		const double Expected = FMath::Sqrt(KerrGeodesic::CarterConstant(State, -Spin))
+			/ (12.0 * KerrGeodesic::DiskEmittedEnergy(State, Spin));
+		TestEqual(FString::Printf(TEXT("Coseno frente a Carter, a = %.3f"), Spin),
+			KerrGeodesic::DiskEmissionCosine(State, Spin), Expected, 1e-9);
+	}
+
+	// El oscurecimiento de borde reparte la luz por ángulos sin cambiar el flujo emitido.
+	constexpr int32 NumSteps = 2000;
+	double Flux = 0.0;
+	for (int32 I = 0; I < NumSteps; ++I)
+	{
+		const double Mu = (I + 0.5) / NumSteps;
+		Flux += 2.0 * Mu * Kerr::LimbDarkening(Mu) / NumSteps;
+	}
+	TestEqual(TEXT("Flujo conservado"), Flux, 1.0, 1e-6);
+	return true;
+}

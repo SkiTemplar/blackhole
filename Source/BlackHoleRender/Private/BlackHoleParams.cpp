@@ -11,6 +11,7 @@ FBlackHoleParams FBlackHoleParams::Sanitized() const
 	Result.DiskOuterRadius = FMath::Clamp(DiskOuterRadius, 10.0, 100.0);
 	Result.TimeRate = FMath::Clamp(TimeRate, 0.0, 50.0);
 	Result.Turbulence = FMath::Clamp(Turbulence, 0.0, 1.0);
+	Result.DiskDetail = FMath::Clamp(DiskDetail, 0.0, 1.0);
 	Result.ExposureEV = FMath::Clamp(ExposureEV, -10.0, 10.0);
 	Result.BloomStrength = FMath::Clamp(BloomStrength, 0.0, 3.0);
 	Result.Grading = FMath::Clamp(Grading, 0.0, 1.0);
@@ -26,6 +27,7 @@ FBlackHoleParams FBlackHoleParams::Effective() const
 	if (bScientific || bSilhouette)
 	{
 		Result.Turbulence = 0.0;
+		Result.DiskDetail = 0.0;
 		Result.bAutoExposure = false;
 		Result.BloomStrength = 0.0;
 		Result.Grading = 0.0;

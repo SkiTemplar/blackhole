@@ -224,10 +224,13 @@ void SBlackHolePanel::BuildControls(const TSharedRef<SVerticalBox>& Box) const
 		[](double V) { return FString::Printf(TEXT("%.1f M"), V); });
 	AddParam(TEXT("Turbulencia (ilustrativa)"), 0.0, 1.0, false, &FBlackHoleParams::Turbulence,
 		[](double V) { return FString::Printf(TEXT("%.2f"), V); });
+	AddParam(TEXT("Detalle fino (ilustrativo)"), 0.0, 1.0, false, &FBlackHoleParams::DiskDetail,
+		[](double V) { return FString::Printf(TEXT("%.2f"), V); });
 	AddParam(TEXT("Ritmo del tiempo"), 0.0, 50.0, false, &FBlackHoleParams::TimeRate,
 		[](double V) { return FString::Printf(TEXT("%.1f M/s"), V); });
 	AddToggle(Box, TEXT("Mostrar disco"), &FBlackHoleParams::bShowDisk);
 	AddToggle(Box, TEXT("Doppler y desplazamiento gravitatorio"), &FBlackHoleParams::bFrequencyShift);
+	AddToggle(Box, TEXT("Oscurecimiento de borde"), &FBlackHoleParams::bLimbDarkening);
 	AddToggle(Box, TEXT("Mostrar cielo"), &FBlackHoleParams::bShowSky);
 
 	AddHeading(Box, TEXT("CÁMARA"));
