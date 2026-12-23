@@ -131,6 +131,50 @@ namespace
 			Args.Contains(TEXT("ui")), Args.Contains(TEXT("quit")));
 	}
 
+	void RecordFilm(const TArray<FString>& Args, UWorld* World)
+	{
+		UBlackHoleSubsystem* Subsystem = World ? World->GetSubsystem<UBlackHoleSubsystem>() : nullptr;
+		if (!Subsystem || Args.Num() < 3)
+		{
+			UE_LOG(LogBlackHole, Error, TEXT("Uso: bh.Film <carpeta> <fotogramas> <muestras> [nombre=desde:hasta ...] [quit]"));
+			return;
+		}
+		FBlackHoleFilm Film;
+		Film.Folder = FPaths::ConvertRelativePathToFull(Args[0]);
+		Film.NumFrames = FMath::Max(1, FCString::Atoi(*Args[1]));
+		Film.SamplesPerFrame = FMath::Max(1, FCString::Atoi(*Args[2]));
+		for (int32 I = 3; I < Args.Num(); ++I)
+		{
+			if (Args[I] == TEXT("quit"))
+			{
+				Film.bQuitAfterwards = true;
+			}
+			else if (const TOptional<FBlackHoleFilmTrack> Track = FBlackHoleFilmTrack::Parse(Args[I]))
+			{
+				Film.Tracks.Add(*Track);
+			}
+			else
+			{
+				UE_LOG(LogBlackHole, Error, TEXT("bh.Film: se esperaba nombre=desde:hasta y llegó '%s'."), *Args[I]);
+				return;
+			}
+		}
+		Subsystem->StartFilm(Film, [Tracks = Film.Tracks, WeakWorld = TWeakObjectPtr<UWorld>(World)](double Alpha)
+		{
+			TArray<FString> Values;
+			for (const FBlackHoleFilmTrack& Track : Tracks)
+			{
+				Values.Add(FString::Printf(TEXT("%s=%.9f"), *Track.Name, Track.Evaluate(Alpha)));
+			}
+			SetValues(Values, WeakWorld.Get());
+		});
+	}
+
+	FAutoConsoleCommandWithWorldAndArgs FilmCommand(
+		TEXT("bh.Film"),
+		TEXT("Graba una toma a 30 fps: bh.Film <carpeta> <fotogramas> <muestras> [nombre=desde:hasta ...] [quit]"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&RecordFilm));
+
 	FAutoConsoleCommandWithWorldAndArgs SetCommand(
 		TEXT("bh.Set"),
 		TEXT("Cambia parámetros: bh.Set spin=0.9 distance=40 inclination=80 ..."),

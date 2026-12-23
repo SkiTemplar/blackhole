@@ -1,5 +1,6 @@
 #pragma once
 
+#include "BlackHoleFilm.h"
 #include "BlackHoleParams.h"
 #include "CoreMinimal.h"
 #include "DiagramPass.h"
@@ -33,11 +34,15 @@ public:
 	/** Guarda una captura tras NumFrames fotogramas y, si se pide, cierra la aplicación. */
 	void RequestCapture(const FString& Path, int32 NumFrames, bool bShowUI, bool bQuitAfterwards);
 
+	/** Graba una toma; ApplyFrame recibe el avance (de 0 a 1) y coloca la cámara y los parámetros. */
+	void StartFilm(const FBlackHoleFilm& InFilm, TFunction<void(double)> ApplyFrame);
+
 protected:
 	virtual bool DoesSupportWorldType(const EWorldType::Type WorldType) const override;
 
 private:
 	void TickCapture();
+	void TickFilm();
 
 	struct FCapture
 	{
@@ -47,9 +52,19 @@ private:
 		bool bQuitAfterwards = false;
 	};
 
+	struct FFilmState
+	{
+		FBlackHoleFilm Film;
+		TFunction<void(double)> ApplyFrame;
+		double StartTime = 0.0;
+		int32 Frame = 0;
+		int32 Sample = 0; // Negativo mientras se estabiliza la exposición.
+	};
+
 	FBlackHoleParams Params;
 	double SimulationTime = 0.0;
 	FBlackHoleDiagramPtr Diagram;
 	TSharedPtr<FBlackHoleViewExtension, ESPMode::ThreadSafe> ViewExtension;
 	TOptional<FCapture> Capture;
+	TOptional<FFilmState> FilmState;
 };

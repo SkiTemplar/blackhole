@@ -9,6 +9,8 @@ namespace
 {
 	/** Margen para que la captura termine de escribirse antes de cerrar. */
 	constexpr int32 QuitDelayFrames = 30;
+	/** Fotogramas previos a una toma: cargan el cielo y asientan la exposición automática. */
+	constexpr int32 FilmWarmUpFrames = 120;
 }
 
 bool UBlackHoleSubsystem::DoesSupportWorldType(const EWorldType::Type WorldType) const
@@ -32,10 +34,22 @@ void UBlackHoleSubsystem::Deinitialize()
 void UBlackHoleSubsystem::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
-	SimulationTime += Params.TimeRate * DeltaTime;
+	if (FilmState)
+	{
+		TickFilm();
+	}
+	else
+	{
+		SimulationTime += Params.TimeRate * DeltaTime;
+	}
 	if (ViewExtension)
 	{
-		ViewExtension->SetState(Params.Effective(), SimulationTime, Diagram);
+		FBlackHoleParams Visible = Params.Effective();
+		if (FilmState)
+		{
+			Visible.TimeRate = 0.0; // Con el tiempo detenido, el fotograma acumula todas sus muestras.
+		}
+		ViewExtension->SetState(Visible, SimulationTime, Diagram);
 	}
 	TickCapture();
 }
@@ -58,6 +72,48 @@ int32 UBlackHoleSubsystem::GetAccumulatedSamples() const
 void UBlackHoleSubsystem::RequestCapture(const FString& Path, int32 NumFrames, bool bShowUI, bool bQuitAfterwards)
 {
 	Capture = FCapture{ Path, FMath::Max(1, NumFrames), bShowUI, bQuitAfterwards };
+}
+
+void UBlackHoleSubsystem::StartFilm(const FBlackHoleFilm& InFilm, TFunction<void(double)> ApplyFrame)
+{
+	FilmState = FFilmState{ InFilm, MoveTemp(ApplyFrame), SimulationTime, 0, -FilmWarmUpFrames };
+	FilmState->ApplyFrame(0.0);
+}
+
+void UBlackHoleSubsystem::TickFilm()
+{
+	FFilmState& State = *FilmState;
+	const FBlackHoleFilm& Film = State.Film;
+	if (State.Frame >= Film.NumFrames)
+	{
+		if (++State.Sample > QuitDelayFrames)
+		{
+			const bool bQuit = Film.bQuitAfterwards;
+			UE_LOG(LogBlackHole, Display, TEXT("Toma terminada: %d fotogramas en %s"), Film.NumFrames, *Film.Folder);
+			FilmState.Reset();
+			if (bQuit)
+			{
+				FPlatformMisc::RequestExit(false);
+			}
+		}
+		return;
+	}
+
+	if (State.Sample == 0)
+	{
+		State.ApplyFrame(Film.AlphaAt(State.Frame));
+		SimulationTime = State.StartTime + State.Frame * Params.TimeRate / Film.FramesPerSecond;
+		if (ViewExtension)
+		{
+			ViewExtension->ResetAccumulation();
+		}
+	}
+	if (++State.Sample == Film.SamplesPerFrame)
+	{
+		FScreenshotRequest::RequestScreenshot(Film.PathAt(State.Frame), false, false);
+		++State.Frame;
+		State.Sample = 0;
+	}
 }
 
 void UBlackHoleSubsystem::TickCapture()

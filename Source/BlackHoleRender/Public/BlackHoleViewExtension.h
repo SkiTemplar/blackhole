@@ -44,6 +44,9 @@ public:
 	FBlackHoleViewExtension(const FAutoRegister& AutoRegister, UWorld* InWorld);
 
 	/** Llamar desde el hilo de juego. Si InDiagram no es nulo, se pinta esa vista en lugar del trazado. */
+	/** Descarta las muestras acumuladas: la imagen siguiente empieza de cero. */
+	void ResetAccumulation() { bHasLastFrame = false; }
+
 	void SetState(const FBlackHoleParams& InParams, double InSimulationTime, FBlackHoleDiagramPtr InDiagram);
 
 	/** Muestras por píxel acumuladas en el último fotograma. */
