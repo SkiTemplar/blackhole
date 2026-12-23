@@ -142,6 +142,15 @@ namespace KerrGeodesic
 		return FMath::Abs(State.Q.Z) / DiskEmittedEnergy(State, Spin);
 	}
 
+	double JetEmittedEnergy(const FState& State, double A)
+	{
+		// En el tiempo invertido del trazado, el gas que sale del agujero se mueve hacia él.
+		const FKerrSchild G = EvaluateMetric(State.X, A);
+		const double Vz = State.X.Z >= 0.0 ? -JetSpeed : JetSpeed;
+		const double LV = 1.0 + G.L.Z * Vz;
+		return (1.0 - State.Q.Z * Vz) / FMath::Sqrt(1.0 - JetSpeed * JetSpeed - G.F * LV * LV);
+	}
+
 	EOutcome Trace(FState& State, double A, double StepScale, double EscapeRadius, int32 MaxSteps)
 	{
 		const double Horizon = Kerr::HorizonRadius(A);

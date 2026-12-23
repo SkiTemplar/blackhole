@@ -20,6 +20,7 @@ struct FBlackHoleFrame
 	FVector3f CameraPosition;
 	float EscapeRadius = 0.0f;
 	float SimulationTime = 0.0f;
+	float JetScale = 0.0f;
 	float ReferenceLogLuminance = 0.0f;
 	TSharedPtr<const TArray<float>, ESPMode::ThreadSafe> DiskTemperatures;
 	FBlackHoleDiagramPtr Diagram; // Si existe, se pinta en lugar del trazado.

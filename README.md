@@ -20,6 +20,7 @@ la geodésica nula del fotón que llega a la cámara; la distorsión no es un ef
 - El cielo: estrellas y banda galáctica procedimentales, no un catálogo. Su brillo respecto al disco es libre.
 - La exposición es relativa al pico del disco, salvo con «Brillo real» (`bh.Set real=1 filter=10`): ahí es fija y el disco
   tiene su luminancia absoluta tras un filtro de 10^`filter`. El nivel del cielo respecto al disco sigue siendo libre.
+- Los chorros polares (`bh.Set jet=0.7`): forma y brillo inventados. La curvatura de su luz y el Doppler, con gas a 0,9 c, sí se calculan.
 - Por debajo de 1e-8 de Eddington el disco se vuelve transparente, para dejar solo la deformación del cielo.
 - El preajuste «Estilo cine» quita el Doppler y el desplazamiento gravitatorio: no es lo que se vería.
 - El modo científico (`F` o `bh.Set scientific=1`) apaga turbulencia, detalle y acabado sin perder los valores elegidos.
@@ -43,7 +44,7 @@ La vista de geodésicas congela al observador y dibuja un abanico de sus rayos, 
 integrador de CPU: rojos los que acaban en el horizonte, naranjas los que vienen del disco y azules
 los del cielo. Está en coordenadas cartesianas de Kerr-Schild, donde el horizonte es un esferoide achatado.
 
-Consola: `bh.Preset m87` (`inicial`, `m87`, `sgra`, `tranquilo`, `schwarzschild`, `cine`), `bh.Set spin=0.9 distance=40 inclination=80`, `bh.Set geodesics=1 roll=90 rays=41` y `bh.Capture <fichero.png> [fotogramas] [ui] [quit]`.
+Consola: `bh.Preset m87` (`inicial`, `m87`, `sgra`, `tranquilo`, `schwarzschild`, `cuasar`, `cine`), `bh.Set spin=0.9 distance=40 inclination=80`, `bh.Set geodesics=1 roll=90 rays=41` y `bh.Capture <fichero.png> [fotogramas] [ui] [quit]`.
 
 ## Compilar y probar
 

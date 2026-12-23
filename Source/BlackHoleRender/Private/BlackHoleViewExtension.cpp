@@ -53,6 +53,7 @@ namespace
 			SHADER_PARAMETER(float, ReferenceLogLuminance)
 			SHADER_PARAMETER(float, ExposureScale)
 			SHADER_PARAMETER(float, SkyScale)
+			SHADER_PARAMETER(float, JetScale)
 			SHADER_PARAMETER(float, DiskOpacity)
 			SHADER_PARAMETER(float, HistoryWeight)
 			SHADER_PARAMETER(uint32, bShowDisk)
@@ -189,6 +190,12 @@ void FBlackHoleViewExtension::SetupView(FSceneViewFamily& InViewFamily, FSceneVi
 		NewFrame.CameraPosition = FVector3f(Tetrad.Position);
 		NewFrame.EscapeRadius = float(FMath::Max(1000.0, 4.0 * Position.Length()));
 		NewFrame.ReferenceLogLuminance = ReferenceLuminance(Params);
+		// Los chorros acompañan al brillo del disco: si traga menos, también se apagan.
+		constexpr float MaxLogRatio = 20.0f;
+		const float PeakLogLuminance = Blackbody::Evaluate(
+			Kerr::PeakPolarTemperature(Params.Spin, Params.MassSolar, Params.EddingtonRatio)).W;
+		NewFrame.JetScale = float(Params.JetStrength)
+			* FMath::Exp(FMath::Min(PeakLogLuminance - NewFrame.ReferenceLogLuminance, MaxLogRatio));
 	}
 
 	LastParams = Params;
@@ -246,7 +253,8 @@ FScreenPassTexture FBlackHoleViewExtension::Render_RenderThread(FRDGBuilder& Gra
 	const FBlackHoleParams& P = Frame.Params;
 	const FGlobalShaderMap* ShaderMap = GetGlobalShaderMap(View.GetFeatureLevel());
 
-	const bool bAnimated = P.bShowDisk && !P.bSilhouette && (P.Turbulence > 0.0 || P.DiskDetail > 0.0) && P.TimeRate > 0.0;
+	const bool bDiskAnimated = P.bShowDisk && (P.Turbulence > 0.0 || P.DiskDetail > 0.0);
+	const bool bAnimated = !P.bSilhouette && P.TimeRate > 0.0 && (bDiskAnimated || P.JetStrength > 0.0);
 	if (Frame.bResetHistory || !History || History->GetDesc().Extent != Size)
 	{
 		HistorySamples = 0;
@@ -285,6 +293,7 @@ FScreenPassTexture FBlackHoleViewExtension::Render_RenderThread(FRDGBuilder& Gra
 	Trace->ExposureScale = float(BaseExposure);
 	// El filtro del brillo real también oscurece las estrellas.
 	Trace->SkyScale = P.bRealBrightness ? float(FMath::Pow(10.0, -P.FilterDecades)) : 1.0f;
+	Trace->JetScale = Frame.JetScale;
 	Trace->DiskOpacity = float(P.DiskOpacity());
 	Trace->HistoryWeight = float(PreviousSamples) / float(PreviousSamples + 1);
 	Trace->bShowDisk = P.bShowDisk;

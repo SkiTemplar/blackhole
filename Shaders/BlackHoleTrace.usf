@@ -24,6 +24,7 @@ float PixelAngle;
 float ReferenceLogLuminance;
 float ExposureScale;
 float SkyScale;
+float JetScale;
 float DiskOpacity;
 float HistoryWeight;
 uint bShowDisk;
@@ -207,6 +208,45 @@ float3 HermitePosition(float3 P0, float3 P1, float3 D0, float3 D1, float S)
 	return ((C3 * S + C2) * S + D0) * S + P0;
 }
 
+static const float JetSpeed = 0.9f; // Igual que en KerrGeodesic.h.
+static const float JetLength = 60.0f;
+static const float JetGain = 5.0f; // Nivel artístico respecto al pico del disco.
+static const float TwoPi = 6.2831853f;
+
+float JetWidth(float Height)
+{
+	return 0.35f + 0.30f * pow(Height, 0.58f); // Casi parabólico, como el de M87.
+}
+
+/** Emisión de los chorros por unidad de longitud. Ilustrativa salvo la energía que mide el gas. */
+float3 ShadeJet(float3 X, float3 Q, float TravelTime, float LocalEnergy)
+{
+	const float Height = abs(X.z);
+	const float Rho = length(X.xy) / JetWidth(Height);
+	if (Height > JetLength || Rho > 1.8f)
+	{
+		return 0.0f;
+	}
+	const float A = -Spin;
+	const float R = KerrRadius(X, A);
+	const float F = 2.0f * R * R * R / (R * R * R * R + A * A * X.z * X.z);
+	const float Vz = X.z >= 0.0f ? -JetSpeed : JetSpeed; // Mismas fórmulas que JetEmittedEnergy.
+	const float LV = 1.0f + X.z / R * Vz;
+	const float EmittedEnergy = (1.0f - Q.z * Vz) / sqrt(max(1.0f - JetSpeed * JetSpeed - F * LV * LV, 1e-4f));
+	const float Shift = bFrequencyShift ? LocalEnergy / EmittedEnergy : 1.0f;
+
+	// Las longitudes de onda del dibujo dividen al recorrido en un ciclo del reloj (0,9 x 4480 M).
+	const float Travel = Height - JetSpeed * (SimulationTime - TravelTime);
+	const float Helix = 0.75f + 0.25f * sin(atan2(X.y, X.x) - TwoPi / 12.0f * Travel);
+	const float Knots = 0.75f + 0.25f * sin(TwoPi / 21.0f * Travel);
+	const float Sheath = 0.6f * exp(-7.0f * (Rho - 0.8f) * (Rho - 0.8f)) * Helix;
+	const float Spine = exp(-7.0f * Rho * Rho) * Knots;
+	const float Fade = smoothstep(HorizonRadius, HorizonRadius + 2.0f, R) * (1.0f - smoothstep(0.35f * JetLength, JetLength, Height));
+	const float Density = Fade / (1.0f + 0.12f * Height);
+	// Sincrotrón ópticamente fino: la intensidad va con g^(2 + alfa), alfa = 0,7.
+	return float3(0.55f, 0.78f, 1.35f) * (JetGain * JetScale * Density * (Sheath + Spine) * pow(max(Shift, 0.0f), 2.7f));
+}
+
 float3 TracePixel(float2 Ndc)
 {
 	const float3 N = normalize(float3(1.0f, Ndc * TanHalfFov));
@@ -234,6 +274,19 @@ float3 TracePixel(float2 Ndc)
 		KerrStep(X, Q, TravelTime, D0, H, A);
 		D = KerrRhs(X, Q, A);
 		const float R = KerrRadius(X, A);
+
+		if (JetScale > 0.0f && !bSilhouette && min(abs(X0.z), abs(X.z)) < JetLength
+			&& min(length(X0.xy), length(X.xy)) < 1.8f * JetWidth(JetLength) + length(X - X0))
+		{
+			const int NumSamples = 6;
+			const float SampleLength = length(X - X0) / NumSamples;
+			for (int I = 0; I < NumSamples; ++I)
+			{
+				const float S = (I + 0.5f) / NumSamples;
+				const float3 P = HermitePosition(X0, X, D0.DX * H, D.DX * H, S);
+				Color += Transmittance * SampleLength * ShadeJet(P, lerp(Q0, Q, S), lerp(T0, TravelTime, S), LocalEnergy);
+			}
+		}
 
 		if (bShowDisk && !bSilhouette && X0.z * X.z < 0.0f)
 		{

@@ -17,6 +17,7 @@ FBlackHoleParams FBlackHoleParams::Sanitized() const
 	Result.BloomStrength = FMath::Clamp(BloomStrength, 0.0, 3.0);
 	Result.Grading = FMath::Clamp(Grading, 0.0, 1.0);
 	Result.Grain = FMath::Clamp(Grain, 0.0, 1.0);
+	Result.JetStrength = FMath::Clamp(JetStrength, 0.0, 1.0);
 	Result.StepScale = FMath::Clamp(StepScale, 0.02, 0.25);
 	Result.MaxSteps = FMath::Clamp(MaxSteps, 50, 2000);
 	return Result;
@@ -37,6 +38,7 @@ FBlackHoleParams FBlackHoleParams::Effective() const
 		Result.BloomStrength = 0.0;
 		Result.Grading = 0.0;
 		Result.Grain = 0.0;
+		Result.JetStrength = 0.0;
 	}
 	return Result;
 }

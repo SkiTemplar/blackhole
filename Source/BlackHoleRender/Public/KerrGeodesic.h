@@ -68,6 +68,12 @@ namespace KerrGeodesic
 	/** Coseno, en el sistema del gas, entre ese fotón y la normal del disco. */
 	BLACKHOLERENDER_API double DiskEmissionCosine(const FState& State, double Spin);
 
+	/** Velocidad coordenada (Kerr-Schild) del gas de los chorros, paralela al eje y hacia fuera. */
+	inline constexpr double JetSpeed = 0.9;
+
+	/** Como DiskEmittedEnergy, para el gas de los chorros; vale en cualquier punto fuera del horizonte. */
+	BLACKHOLERENDER_API double JetEmittedEnergy(const FState& State, double TraceSpin);
+
 	/** Avanza State hasta que cae por el horizonte o supera EscapeRadius alejándose. */
 	BLACKHOLERENDER_API EOutcome Trace(FState& State, double TraceSpin, double StepScale, double EscapeRadius, int32 MaxSteps);
 

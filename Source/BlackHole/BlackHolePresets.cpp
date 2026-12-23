@@ -66,6 +66,22 @@ namespace
 		return P;
 	}
 
+	FBlackHolePreset MakeQuasar()
+	{
+		FBlackHolePreset P;
+		P.Id = TEXT("cuasar");
+		P.Name = TEXT("Cuásar");
+		P.Note = TEXT("Traga mucho gas y lanza dos chorros por los polos. Su Doppler se calcula; su forma y su brillo son ilustrativos.");
+		P.Params.Spin = 0.95;
+		P.Params.MassSolar = 1.0e9;
+		P.Params.EddingtonRatio = 0.3;
+		P.Params.JetStrength = 0.7;
+		P.Distance = 85.0;
+		P.Inclination = 70.0;
+		P.bCinematic = true;
+		return P;
+	}
+
 	FBlackHolePreset MakeCinema()
 	{
 		FBlackHolePreset P;
@@ -93,7 +109,7 @@ namespace BlackHolePresets
 	const TArray<FBlackHolePreset>& All()
 	{
 		static const TArray<FBlackHolePreset> Presets = {
-			MakeInitial(), MakeM87(), MakeSgrA(), MakeQuiet(), MakeSchwarzschild(), MakeCinema() };
+			MakeInitial(), MakeM87(), MakeSgrA(), MakeQuiet(), MakeSchwarzschild(), MakeQuasar(), MakeCinema() };
 		return Presets;
 	}
 

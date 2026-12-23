@@ -289,3 +289,28 @@ bool FDiskEmissionTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Flujo conservado"), Flux, 1.0, 1e-6);
 	return true;
 }
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FJetEmissionTest, "BlackHole.Kerr.Chorros", TestFlags)
+bool FJetEmissionTest::RunTest(const FString& Parameters)
+{
+	using namespace KerrGeodesic;
+	constexpr double Spin = 0.9;
+	const auto AxisRay = [](double Z, const FVector3d& N)
+	{
+		return MakeRay(MakeStaticTetrad(FVector3d(0, 0, Z), FVector3d(0, 0, 1), FVector3d(1, 0, 0), FVector3d(0, 1, 0), -Spin), N);
+	};
+
+	// Lejos del agujero queda el Doppler de la relatividad especial. El fotón real viaja en la dirección -N.
+	const double Gamma = 1.0 / FMath::Sqrt(1.0 - JetSpeed * JetSpeed);
+	for (const FVector3d Raw : { FVector3d(1, 0, 0), FVector3d(-1, 0, 0), FVector3d(0.3, 0.8, -0.2) })
+	{
+		const FVector3d N = Raw.GetSafeNormal();
+		TestEqual(TEXT("Chorro de arriba"), JetEmittedEnergy(AxisRay(1.0e7, N), -Spin), Gamma * (1.0 + JetSpeed * N.X), 1e-5);
+		TestEqual(TEXT("Chorro de abajo"), JetEmittedEnergy(AxisRay(-1.0e7, N), -Spin), Gamma * (1.0 - JetSpeed * N.X), 1e-5);
+	}
+
+	// Cerca del horizonte la velocidad del gas sigue siendo menor que la de la luz.
+	const double Near = JetEmittedEnergy(AxisRay(2.2, FVector3d(-1, 0, 0)), -Spin);
+	TestTrue(TEXT("Energía finita y positiva junto al agujero"), FMath::IsFinite(Near) && Near > 0.0);
+	return true;
+}

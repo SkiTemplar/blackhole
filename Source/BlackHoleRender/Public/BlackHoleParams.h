@@ -26,6 +26,7 @@ struct FBlackHoleParams
 	double BloomStrength = 1.2;
 	double Grading = 0.8;           // Gradación de color y viñeta; 0 = sin tocar.
 	double Grain = 0.15;
+	double JetStrength = 0.0;       // Chorros polares; su forma y su brillo son ilustrativos.
 	bool bSilhouette = false;       // Blanco = el rayo escapa; negro = cae. Para validar la sombra.
 
 	static constexpr double MinEddingtonRatio = 1.0e-10;

@@ -14,6 +14,7 @@ bool FScientificModeTest::RunTest(const FString& Parameters)
 {
 	FBlackHoleParams Params;
 	Params.Spin = 0.7;
+	Params.JetStrength = 0.5;
 	Params.ExposureEV = 1.5;
 	TestTrue(TEXT("Apagado, no cambia nada"), Params.Effective() == Params);
 
@@ -24,6 +25,7 @@ bool FScientificModeTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Sin resplandor"), Shown.BloomStrength, 0.0);
 	TestEqual(TEXT("Sin gradación"), Shown.Grading, 0.0);
 	TestEqual(TEXT("Sin grano"), Shown.Grain, 0.0);
+	TestEqual(TEXT("Sin chorros"), Shown.JetStrength, 0.0);
 	TestFalse(TEXT("Exposición fija"), Shown.bAutoExposure);
 	TestTrue(TEXT("El oscurecimiento de borde es físico y se conserva"), Shown.bLimbDarkening);
 	TestEqual(TEXT("La física se conserva"), Shown.Spin, 0.7);
