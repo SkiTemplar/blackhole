@@ -280,6 +280,25 @@ float3 ShadeJet(float3 X, float3 Q, float TravelTime, float LocalEnergy)
 	return float3(0.55f, 0.78f, 1.35f) * (JetGain * JetScale * Density * (Sheath + Spine) * pow(max(Shift, 0.0f), 2.7f));
 }
 
+Texture3D<float> GasNoise; // Valores aleatorios en una rejilla periódica.
+SamplerState GasNoiseSampler;
+
+/** Como BlackHoleFbm con tres octavas, pero con la rejilla precalculada: una lectura por octava. */
+float GasFbm(float3 P)
+{
+	const float InvSize = 1.0f / 32.0f;
+	float Sum = 0.0f;
+	float Amplitude = 4.0f / 7.0f;
+	for (int I = 0; I < 3; ++I)
+	{
+		const float3 F = frac(P);
+		Sum += Amplitude * GasNoise.SampleLevel(GasNoiseSampler, (floor(P) + F * F * (3.0f - 2.0f * F) + 0.5f) * InvSize, 0);
+		Amplitude *= 0.5f;
+		P = P * 2.03f + 17.1f;
+	}
+	return Sum;
+}
+
 /** Densidad relativa ilustrativa: grumos arrastrados por el giro del gas. */
 float GasTurbulence(float3 X, float R, float Omega, float Time)
 {
@@ -293,7 +312,7 @@ float GasTurbulence(float3 X, float R, float Omega, float Time)
 		const float Age = frac(Phase);
 		const float Angle = Phi - Omega * (Age - 0.5f) * Period;
 		const float3 P = float3(2.2f * cos(Angle), 2.2f * sin(Angle), 4.5f * LogR + 31.0f * I + 7.0f * fmod(floor(Phase), 64.0f));
-		Sum += (1.0f - abs(2.0f * Age - 1.0f)) * BlackHoleFbm(P + float3(0.0f, 0.0f, 2.0f * X.z / R), 3);
+		Sum += (1.0f - abs(2.0f * Age - 1.0f)) * GasFbm(P + float3(0.0f, 0.0f, 2.0f * X.z / R));
 	}
 	return exp(4.0f * Turbulence * (Sum - 0.5f) * 2.0f);
 }
@@ -314,9 +333,14 @@ void MarchGas(float3 X, float3 Q, float Lambda, float H, float TravelTime, float
 	const FGasFlow Flow = EvaluateGasFlow(X, Q, R, Lambda, Spin);
 	const float Ratio = max(Flow.Energy / LocalEnergy, 1e-3f);
 	const float Seen = bFrequencyShift ? Ratio : 1.0f;
-	const float Clumps = Turbulence > 0.0f ? GasTurbulence(X, R, Flow.Omega, SimulationTime - TravelTime) : 1.0f;
-	const float2 Gas = EvaluateGas(R, CosTheta, Seen, Clumps);
-	const float Passed = exp(-Gas.y * Flow.Energy * H);
+	const float Length = Flow.Energy * H;
+	float2 Gas = EvaluateGas(R, CosTheta, Seen, 1.0f);
+	// Los grumos son lo más caro: solo se calculan donde el gas aporta algo visible.
+	if (Turbulence > 0.0f && Transmittance * Gas.x * Gas.y * Length > 1e-3f * Seen * GasReference)
+	{
+		Gas = EvaluateGas(R, CosTheta, Seen, GasTurbulence(X, R, Flow.Omega, SimulationTime - TravelTime));
+	}
+	const float Passed = exp(-Gas.y * Length);
 	Intensity += Transmittance * (1.0f - Passed) * Gas.x / Seen;
 	Transmittance *= Passed;
 }

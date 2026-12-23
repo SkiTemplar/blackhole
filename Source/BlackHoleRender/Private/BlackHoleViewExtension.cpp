@@ -70,6 +70,8 @@ namespace
 			SHADER_PARAMETER(float, GasThickness)
 			SHADER_PARAMETER(float, GasOuterRadius)
 			SHADER_PARAMETER(float, GasReference)
+			SHADER_PARAMETER_TEXTURE(Texture3D<float>, GasNoise)
+			SHADER_PARAMETER_SAMPLER(SamplerState, GasNoiseSampler)
 			SHADER_PARAMETER(uint32, bRealSky)
 			SHADER_PARAMETER(FVector3f, GalaxyCenter)
 			SHADER_PARAMETER(FVector3f, GalaxyRotation)
@@ -151,6 +153,26 @@ namespace
 		return Blackbody::Evaluate(FMath::Max(
 			Blackbody::MinVisibleTemperature,
 			Kerr::PeakPolarTemperature(P.Spin, P.MassSolar, P.EddingtonRatio))).W;
+	}
+
+	/** Rejilla periódica de valores aleatorios para los grumos del gas; el tamaño coincide con GasFbm en el shader. */
+	FTextureRHIRef CreateGasNoise(FRHICommandListImmediate& RHICmdList)
+	{
+		constexpr int32 Size = 32;
+		FRandomStream Random(20190410);
+		TArray<uint8> Values;
+		Values.Reserve(Size * Size * Size);
+		for (int32 I = 0; I < Size * Size * Size; ++I)
+		{
+			Values.Add(uint8(Random.RandRange(0, 255)));
+		}
+		const FTextureRHIRef Texture = RHICmdList.CreateTexture(
+			FRHITextureCreateDesc::Create3D(TEXT("BlackHole.GasNoise"), Size, Size, Size, PF_G8)
+			.SetFlags(ETextureCreateFlags::ShaderResource)
+			.SetInitialState(ERHIAccess::SRVMask));
+		RHICmdList.UpdateTexture3D(Texture, 0, FUpdateTextureRegion3D(0, 0, 0, 0, 0, 0, Size, Size, Size),
+			Size, Size * Size, Values.GetData());
+		return Texture;
 	}
 
 	FVector2f SampleJitter(uint32 Index)
@@ -373,6 +395,12 @@ FScreenPassTexture FBlackHoleViewExtension::Render_RenderThread(FRDGBuilder& Gra
 	Trace->GasFieldScale = float(GasScales.Field);
 	Trace->GasThickness = float(Gas.Thickness);
 	Trace->GasOuterRadius = float(Gas.OuterRadius);
+	if (!GasNoise.IsValid())
+	{
+		GasNoise = CreateGasNoise(GraphBuilder.RHICmdList);
+	}
+	Trace->GasNoise = GasNoise;
+	Trace->GasNoiseSampler = TStaticSamplerState<SF_Bilinear, AM_Wrap, AM_Wrap, AM_Wrap>::GetRHI();
 	Trace->GasReference = float(GasModel::ReferenceIntensity(Gas));
 	Trace->bRealSky = bRealSky;
 	Trace->GalaxyCenter = FVector3f(Axes.Center);

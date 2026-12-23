@@ -74,6 +74,7 @@ private:
 	TRefCountPtr<IPooledRenderTarget> History;
 	uint32 HistorySamples = 0;
 	FTextureRHIRef SkyMap;
+	FTextureRHIRef GasNoise;
 	TRefCountPtr<FRDGPooledBuffer> SkyStarOffsets;
 	TRefCountPtr<FRDGPooledBuffer> SkyStars;
 
