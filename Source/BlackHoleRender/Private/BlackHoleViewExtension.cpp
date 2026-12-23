@@ -61,6 +61,14 @@ namespace
 			SHADER_PARAMETER(uint32, bLimbDarkening)
 			SHADER_PARAMETER(uint32, bShowSky)
 			SHADER_PARAMETER(uint32, bSilhouette)
+			SHADER_PARAMETER(uint32, bRealSky)
+			SHADER_PARAMETER(FVector3f, GalaxyCenter)
+			SHADER_PARAMETER(FVector3f, GalaxyRotation)
+			SHADER_PARAMETER(FVector3f, GalaxyPole)
+			SHADER_PARAMETER_TEXTURE(Texture2D<float4>, SkyMap)
+			SHADER_PARAMETER_SAMPLER(SamplerState, SkyMapSampler)
+			SHADER_PARAMETER_RDG_BUFFER_SRV(StructuredBuffer<uint>, SkyStarOffsets)
+			SHADER_PARAMETER_RDG_BUFFER_SRV(StructuredBuffer<FSkyStar>, SkyStars)
 			SHADER_PARAMETER(int32, DiskTableSize)
 			SHADER_PARAMETER(int32, BlackbodyTableSize)
 			SHADER_PARAMETER(float, BlackbodyMinTemperature)
@@ -165,7 +173,14 @@ void FBlackHoleViewExtension::SetupView(FSceneViewFamily& InViewFamily, FSceneVi
 		DiskTemperatures = BuildDiskTable(Params);
 	}
 
+	if (Params.bRealSky && !bSkyRequested)
+	{
+		bSkyRequested = true;
+		SkyData = SkyCatalog::Load();
+	}
+
 	FBlackHoleFrame NewFrame;
+	NewFrame.SkyData = MoveTemp(SkyData);
 	NewFrame.Params = Params;
 	NewFrame.DiskTemperatures = DiskTemperatures;
 	NewFrame.SimulationTime = float(FMath::Fmod(SimulationTime, TurbulenceCycle) + TurbulenceCycle);
@@ -207,7 +222,12 @@ void FBlackHoleViewExtension::SetupView(FSceneViewFamily& InViewFamily, FSceneVi
 		{
 			// Si un fotograma no llega a pintarse, su reinicio pendiente no se pierde.
 			const bool bPendingReset = Self->Frame.bResetHistory;
+			const TSharedPtr<const FSkyData, ESPMode::ThreadSafe> PendingSky = Self->Frame.SkyData;
 			Self->Frame = NewFrame;
+			if (!Self->Frame.SkyData)
+			{
+				Self->Frame.SkyData = PendingSky;
+			}
 			Self->Frame.bResetHistory |= bPendingReset;
 		});
 }
@@ -220,6 +240,32 @@ void FBlackHoleViewExtension::SubscribeToPostProcessingPass(EPostProcessingPass 
 		InOutPassCallbacks.Add(FPostProcessingPassDelegate::CreateSP(
 			StaticCastSharedRef<FBlackHoleViewExtension>(AsShared()), &FBlackHoleViewExtension::Render_RenderThread));
 	}
+}
+
+void FBlackHoleViewExtension::UploadSky(FRDGBuilder& GraphBuilder)
+{
+	const TSharedPtr<const FSkyData, ESPMode::ThreadSafe> Data = MoveTemp(Frame.SkyData);
+	Frame.SkyData.Reset();
+	if (!Data)
+	{
+		return;
+	}
+	FRHICommandListImmediate& RHICmdList = GraphBuilder.RHICmdList;
+	SkyMap = RHICmdList.CreateTexture(FRHITextureCreateDesc::Create2D(TEXT("BlackHole.SkyMap"), Data->MapSize, PF_B8G8R8A8)
+		.SetNumMips(uint8(Data->MapMips.Num()))
+		.SetFlags(ETextureCreateFlags::ShaderResource | ETextureCreateFlags::SRGB)
+		.SetInitialState(ERHIAccess::SRVMask));
+	FIntPoint Size = Data->MapSize;
+	for (int32 Mip = 0; Mip < Data->MapMips.Num(); ++Mip)
+	{
+		RHICmdList.UpdateTexture2D(SkyMap, Mip, FUpdateTextureRegion2D(0, 0, 0, 0, Size.X, Size.Y),
+			Size.X * sizeof(FColor), reinterpret_cast<const uint8*>(Data->MapMips[Mip].GetData()));
+		Size = FIntPoint(FMath::Max(1, Size.X / 2), FMath::Max(1, Size.Y / 2));
+	}
+	SkyStarOffsets = GraphBuilder.ConvertToExternalBuffer(
+		CreateStructuredBuffer(GraphBuilder, TEXT("BlackHole.SkyStarOffsets"), Data->Grid.Offsets));
+	SkyStars = GraphBuilder.ConvertToExternalBuffer(
+		CreateStructuredBuffer(GraphBuilder, TEXT("BlackHole.SkyStars"), Data->Grid.Stars));
 }
 
 FScreenPassTexture FBlackHoleViewExtension::Render_RenderThread(FRDGBuilder& GraphBuilder, const FSceneView& View,
@@ -269,6 +315,10 @@ FScreenPassTexture FBlackHoleViewExtension::Render_RenderThread(FRDGBuilder& Gra
 		FRDGTextureDesc::Create2D(Size, PF_A32B32G32R32F, FClearValueBinding::None, TexCreate_ShaderResource | TexCreate_UAV),
 		TEXT("BlackHole.Trace"));
 
+	UploadSky(GraphBuilder);
+	const bool bRealSky = P.bRealSky && SkyMap.IsValid();
+	const SkyCatalog::FAxes Axes = SkyCatalog::MakeAxes(P.SkyYaw);
+
 	FBlackHoleTraceCS::FParameters* Trace = GraphBuilder.AllocParameters<FBlackHoleTraceCS::FParameters>();
 	Trace->TetradTime = Frame.TetradTime;
 	Trace->TetradForward = Frame.TetradForward;
@@ -301,6 +351,18 @@ FScreenPassTexture FBlackHoleViewExtension::Render_RenderThread(FRDGBuilder& Gra
 	Trace->bLimbDarkening = P.bLimbDarkening;
 	Trace->bShowSky = P.bShowSky;
 	Trace->bSilhouette = P.bSilhouette;
+	Trace->bRealSky = bRealSky;
+	Trace->GalaxyCenter = FVector3f(Axes.Center);
+	Trace->GalaxyRotation = FVector3f(Axes.Rotation);
+	Trace->GalaxyPole = FVector3f(Axes.Pole);
+	Trace->SkyMap = SkyMap.IsValid() ? SkyMap : GBlackTexture->TextureRHI;
+	Trace->SkyMapSampler = TStaticSamplerState<SF_Trilinear, AM_Wrap, AM_Clamp>::GetRHI();
+	Trace->SkyStarOffsets = GraphBuilder.CreateSRV(SkyStarOffsets.IsValid()
+		? GraphBuilder.RegisterExternalBuffer(SkyStarOffsets)
+		: GSystemTextures.GetDefaultStructuredBuffer(GraphBuilder, sizeof(uint32)));
+	Trace->SkyStars = GraphBuilder.CreateSRV(SkyStars.IsValid()
+		? GraphBuilder.RegisterExternalBuffer(SkyStars)
+		: GSystemTextures.GetDefaultStructuredBuffer(GraphBuilder, sizeof(FSkyStar)));
 	Trace->DiskTableSize = DiskTableSize;
 	Trace->BlackbodyTableSize = Blackbody::TableSize;
 	Trace->BlackbodyMinTemperature = float(Blackbody::MinTemperature);

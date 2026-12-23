@@ -123,6 +123,8 @@ namespace BlackHolePresets
 		FBlackHoleParams Result = Preset.Params;
 		Result.StepScale = Current.StepScale;
 		Result.MaxSteps = Current.MaxSteps;
+		Result.bRealSky = Current.bRealSky;
+		Result.SkyYaw = Current.SkyYaw;
 		// Con el brillo real puesto, cambiar de preajuste sirve para comparar.
 		Result.bRealBrightness = Current.bRealBrightness;
 		Result.FilterDecades = Current.FilterDecades;

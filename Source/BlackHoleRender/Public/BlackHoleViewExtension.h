@@ -5,6 +5,7 @@
 #include "DiagramPass.h"
 #include "RendererInterface.h"
 #include "SceneViewExtension.h"
+#include "SkyCatalog.h"
 
 #include <atomic>
 
@@ -23,6 +24,7 @@ struct FBlackHoleFrame
 	float JetScale = 0.0f;
 	float ReferenceLogLuminance = 0.0f;
 	TSharedPtr<const TArray<float>, ESPMode::ThreadSafe> DiskTemperatures;
+	TSharedPtr<const FSkyData, ESPMode::ThreadSafe> SkyData; // Solo hasta que se sube a la GPU.
 	FBlackHoleDiagramPtr Diagram; // Si existe, se pinta en lugar del trazado.
 	bool bValid = false;
 	bool bResetHistory = true;
@@ -52,6 +54,7 @@ public:
 		FPostProcessingPassDelegateArray& InOutPassCallbacks, bool bIsPassEnabled) override;
 
 private:
+	void UploadSky(FRDGBuilder& GraphBuilder);
 	FScreenPassTexture Render_RenderThread(FRDGBuilder& GraphBuilder, const FSceneView& View,
 		const FPostProcessMaterialInputs& Inputs);
 
@@ -62,12 +65,17 @@ private:
 	FBlackHoleParams LastParams;
 	TSharedPtr<const TArray<float>, ESPMode::ThreadSafe> DiskTemperatures;
 	bool bHasLastFrame = false;
+	bool bSkyRequested = false;
+	TSharedPtr<const FSkyData, ESPMode::ThreadSafe> SkyData;
 	FBlackHoleDiagramPtr Diagram;
 
 	// Hilo de render.
 	FBlackHoleFrame Frame;
 	TRefCountPtr<IPooledRenderTarget> History;
 	uint32 HistorySamples = 0;
+	FTextureRHIRef SkyMap;
+	TRefCountPtr<FRDGPooledBuffer> SkyStarOffsets;
+	TRefCountPtr<FRDGPooledBuffer> SkyStars;
 
 	std::atomic<int32> AccumulatedSamples{ 0 };
 };

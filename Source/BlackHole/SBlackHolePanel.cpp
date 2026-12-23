@@ -217,6 +217,8 @@ TSharedRef<SWidget> SBlackHolePanel::BuildPhysics() const
 	AddToggle(Box, TEXT("Doppler y desplazamiento gravitatorio"), &FBlackHoleParams::bFrequencyShift);
 	AddToggle(Box, TEXT("Oscurecimiento de borde"), &FBlackHoleParams::bLimbDarkening);
 	AddToggle(Box, TEXT("Cielo de estrellas"), &FBlackHoleParams::bShowSky);
+	AddToggle(Box, TEXT("Cielo real, el que se ve desde la Tierra"), &FBlackHoleParams::bRealSky);
+	AddParam(Box, TEXT("Girar el cielo (0 = centro galáctico detrás)"), { -180.0, 180.0 }, &FBlackHoleParams::SkyYaw, Decimals(0, TEXT("°")));
 	return Box;
 }
 

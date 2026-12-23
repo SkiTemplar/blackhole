@@ -1,0 +1,49 @@
+#pragma once
+
+// Cielo real visto desde la Tierra: mapa de la Vía Láctea y estrellas de Hipparcos.
+// La búsqueda por celdas repite la de SkyCatalog.cpp; cualquier cambio debe hacerse en ambos ficheros.
+
+struct FSkyStar
+{
+	float3 Direction;
+	float Magnitude;
+	float Temperature;
+	float3 Padding;
+};
+
+uint bRealSky;
+float3 GalaxyCenter;
+float3 GalaxyRotation;
+float3 GalaxyPole;
+Texture2D<float4> SkyMap;
+SamplerState SkyMapSampler;
+StructuredBuffer<uint> SkyStarOffsets;
+StructuredBuffer<FSkyStar> SkyStars;
+
+static const int SkyFaceCells = 64;
+static const float SkyPi = 3.14159265f;
+static const float SkyMapGain = 0.15f;
+static const float StarSigma = 0.0007f;
+static const float StarGain = 4.0f;
+// Exponente sobre el flujo real: acerca las débiles a las brillantes, como hace el ojo.
+static const float StarCompression = 0.6f;
+
+int SkyCellIndex(float3 D)
+{
+	const float3 Size = abs(D);
+	const int Axis = Size.x >= Size.y && Size.x >= Size.z ? 0 : (Size.y >= Size.z ? 1 : 2);
+	const float3 Rolled = Axis == 0 ? D.xyz : (Axis == 1 ? D.yzx : D.zxy);
+	const float2 Uv = 0.5f * Rolled.yz / abs(Rolled.x) + 0.5f;
+	const int2 Cell = clamp(int2(Uv * SkyFaceCells), 0, SkyFaceCells - 1);
+	const int Face = 2 * Axis + (Rolled.x < 0.0f ? 1 : 0);
+	return (Face * SkyFaceCells + Cell.y) * SkyFaceCells + Cell.x;
+}
+
+float3 SampleSkyMap(float3 D, float PixelSize)
+{
+	const float2 Uv = float2(0.5f - atan2(D.y, D.x) / (2.0f * SkyPi), acos(clamp(D.z, -1.0f, 1.0f)) / SkyPi);
+	uint Width, Height;
+	SkyMap.GetDimensions(Width, Height);
+	const float Lod = max(0.0f, log2(PixelSize * Width / (2.0f * SkyPi)));
+	return SkyMap.SampleLevel(SkyMapSampler, Uv, Lod).rgb;
+}

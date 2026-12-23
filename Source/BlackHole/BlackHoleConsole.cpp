@@ -33,6 +33,8 @@ namespace
 			{ TEXT("real"), [](FBlackHoleParams& P, double V) { P.bRealBrightness = V != 0.0; } },
 			{ TEXT("filter"), [](FBlackHoleParams& P, double V) { P.FilterDecades = V; } },
 			{ TEXT("jet"), [](FBlackHoleParams& P, double V) { P.JetStrength = V; } },
+			{ TEXT("realsky"), [](FBlackHoleParams& P, double V) { P.bRealSky = V != 0.0; } },
+			{ TEXT("skyyaw"), [](FBlackHoleParams& P, double V) { P.SkyYaw = V; } },
 			{ TEXT("scientific"), [](FBlackHoleParams& P, double V) { P.bScientific = V != 0.0; } },
 			{ TEXT("autoexposure"), [](FBlackHoleParams& P, double V) { P.bAutoExposure = V != 0.0; } },
 			{ TEXT("bloom"), [](FBlackHoleParams& P, double V) { P.BloomStrength = V; } },

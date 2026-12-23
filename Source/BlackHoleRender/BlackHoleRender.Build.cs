@@ -9,7 +9,7 @@ public class BlackHoleRender : ModuleRules
 		PublicDependencyModuleNames.AddRange(new string[] { "Core", "Engine" });
 		PrivateDependencyModuleNames.AddRange(new string[]
 		{
-			"CoreUObject", "Projects", "RenderCore", "Renderer", "RHI"
+			"CoreUObject", "ImageCore", "Projects", "RenderCore", "Renderer", "RHI"
 		});
 	}
 }

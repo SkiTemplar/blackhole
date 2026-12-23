@@ -17,7 +17,8 @@ la geodésica nula del fotón que llega a la cámara; la distorsión no es un ef
 
 - La turbulencia y el detalle fino del disco (el modelo analítico es axisimétrico); con los deslizadores a 0 desaparecen.
 - El acabado: exposición automática, resplandor, gradación de color y grano.
-- El cielo: estrellas y banda galáctica procedimentales, no un catálogo. Su brillo respecto al disco es libre.
+- El cielo es real, pero **visto desde la Tierra**: ni M87* ni otro agujero lejano lo tendrían. Su orientación, su nivel
+  respecto al disco y el contraste entre estrellas son libres. `bh.Set realsky=0` vuelve al cielo procedimental.
 - La exposición es relativa al pico del disco, salvo con «Brillo real» (`bh.Set real=1 filter=10`): ahí es fija y el disco
   tiene su luminancia absoluta tras un filtro de 10^`filter`. El nivel del cielo respecto al disco sigue siendo libre.
 - Los chorros polares (`bh.Set jet=0.7`): forma y brillo inventados. La curvatura de su luz y el Doppler, con gas a 0,9 c, sí se calculan.
@@ -45,6 +46,16 @@ integrador de CPU: rojos los que acaban en el horizonte, naranjas los que vienen
 los del cielo. Está en coordenadas cartesianas de Kerr-Schild, donde el horizonte es un esferoide achatado.
 
 Consola: `bh.Preset m87` (`inicial`, `m87`, `sgra`, `tranquilo`, `schwarzschild`, `cuasar`, `cine`), `bh.Set spin=0.9 distance=40 inclination=80`, `bh.Set geodesics=1 roll=90 rays=41` y `bh.Capture <fichero.png> [fotogramas] [ui] [quit]`.
+
+## Cielo real
+
+`Content/Sky` se genera con `Tools/generar_cielo.py` (la cabecera explica qué descargar):
+
+- Vía Láctea: *Deep Star Maps 2020*, NASA/Goddard Space Flight Center Scientific Visualization Studio, a partir de
+  Gaia DR2 (ESA/Gaia/DPAC). https://svs.gsfc.nasa.gov/4851/
+- Estrellas: catálogo Hipparcos (ESA, 1997), vía VizieR (I/239), CDS, Estrasburgo.
+
+Las estrellas se dibujan una a una para que sigan nítidas donde la gravedad amplía el cielo.
 
 ## Compilar y probar
 

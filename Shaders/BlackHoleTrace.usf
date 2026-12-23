@@ -1,6 +1,7 @@
 #include "/Engine/Public/Platform.ush"
 #include "KerrGeodesic.ush"
 #include "BlackHoleNoise.ush"
+#include "BlackHoleSky.ush"
 
 float4 TetradTime;
 float4 TetradForward;
@@ -186,6 +187,32 @@ float3 ShadeSky(float3 Direction, float Shift)
 	return Color + Band * Shift4 * lerp(float3(0.030f, 0.036f, 0.052f), float3(0.062f, 0.048f, 0.036f), Clouds);
 }
 
+/** Mapa y catálogo reales; Direction en coordenadas físicas. */
+float3 ShadeRealSky(float3 Direction, float Shift)
+{
+	const float3 D = float3(dot(Direction, GalaxyCenter), dot(Direction, GalaxyRotation), dot(Direction, GalaxyPole));
+	const float Shift4 = Shift * Shift * Shift * Shift;
+	float3 Color = SampleSkyMap(D, PixelAngle) * (SkyMapGain * Shift4);
+
+	const int Cell = SkyCellIndex(D);
+	for (uint I = SkyStarOffsets[Cell]; I < SkyStarOffsets[Cell + 1]; ++I)
+	{
+		const FSkyStar Star = SkyStars[I];
+		const float3 Offset = D - Star.Direction;
+		const float Falloff = exp(-0.5f * dot(Offset, Offset) / (StarSigma * StarSigma));
+		if (Falloff < 1e-5f)
+		{
+			continue;
+		}
+		const float Flux = StarGain * pow(10.0f, -0.4f * StarCompression * Star.Magnitude);
+		// Normalizado a la luminancia en reposo: solo cambia con el desplazamiento de frecuencia.
+		const float3 Rest = BlackbodyRadiance(Star.Temperature, 0.0f);
+		const float3 Seen = BlackbodyRadiance(Star.Temperature * Shift, 0.0f);
+		Color += Seen / max(dot(Rest, float3(0.2127f, 0.7152f, 0.0722f)), 1e-20f) * (Falloff * Flux);
+	}
+	return Color;
+}
+
 /** Fracción del paso en la que z se anula, con interpolación cúbica de Hermite. */
 float FindPlaneCrossing(float Z0, float Z1, float D0, float D1)
 {
@@ -311,9 +338,14 @@ float3 TracePixel(float2 Ndc)
 			{
 				return 1.0f;
 			}
-			return bShowSky
-				? Color + Transmittance * SkyGain * SkyScale * ShadeSky(normalize(D.DX), bFrequencyShift ? LocalEnergy : 1.0f)
-				: Color;
+			if (!bShowSky)
+			{
+				return Color;
+			}
+			const float SkyShift = bFrequencyShift ? LocalEnergy : 1.0f;
+			const float3 Direction = normalize(D.DX);
+			const float3 Sky = bRealSky ? ShadeRealSky(Direction, SkyShift) : ShadeSky(Direction, SkyShift);
+			return Color + Transmittance * SkyGain * SkyScale * Sky;
 		}
 	}
 	return Color; // Rayo atrapado cerca de la órbita del fotón.

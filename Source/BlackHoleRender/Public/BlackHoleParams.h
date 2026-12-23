@@ -19,6 +19,8 @@ struct FBlackHoleParams
 	bool bFrequencyShift = true;    // Doppler y desplazamiento gravitatorio.
 	bool bLimbDarkening = true;     // Atmósfera dominada por dispersión de electrones.
 	bool bShowSky = true;
+	bool bRealSky = true;           // Catálogos reales, vistos desde la Tierra; si no, estrellas inventadas.
+	double SkyYaw = 0.0;            // Giro del cielo real, en grados; 0 = centro galáctico tras el agujero.
 	bool bRealBrightness = false;   // Exposición fija: el brillo del disco es el absoluto.
 	double FilterDecades = 10.0;    // Filtro del brillo real, en potencias de diez; 0 = ojo adaptado a la oscuridad.
 	bool bScientific = false;       // Apaga todo lo ilustrativo sin perder los valores elegidos.

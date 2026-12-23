@@ -14,7 +14,8 @@ en `README.md`; mantener esa separación al añadir efectos.
 - `Source/BlackHole/`: subsistema con el estado, cámara orbital, vista 3D de geodésicas
   (`AGeodesicDiagram`, sobre `GeodesicFan` del otro módulo), panel Slate, comandos `bh.*` y tests.
 - `Shaders/` (ruta virtual `/BlackHole`): `BlackHoleTrace.usf` traza y `BlackHoleComposite.usf` compone.
-- Sin assets binarios: el nivel es `/Engine/Maps/Entry`. Log: `LogBlackHole`.
+- Sin `.uasset`: el cielo real son dos ficheros sueltos de `Content/Sky` (`Tools/generar_cielo.py`), que se leen al
+  arrancar; `SkyCatalog.cpp` y `BlackHoleSky.ush` comparten la búsqueda por celdas. El nivel es `/Engine/Maps/Entry`. Log: `LogBlackHole`.
 
 ## Convenciones físicas
 

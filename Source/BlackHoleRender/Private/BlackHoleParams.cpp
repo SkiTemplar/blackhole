@@ -18,6 +18,7 @@ FBlackHoleParams FBlackHoleParams::Sanitized() const
 	Result.Grading = FMath::Clamp(Grading, 0.0, 1.0);
 	Result.Grain = FMath::Clamp(Grain, 0.0, 1.0);
 	Result.JetStrength = FMath::Clamp(JetStrength, 0.0, 1.0);
+	Result.SkyYaw = FMath::Clamp(SkyYaw, -180.0, 180.0);
 	Result.StepScale = FMath::Clamp(StepScale, 0.02, 0.25);
 	Result.MaxSteps = FMath::Clamp(MaxSteps, 50, 2000);
 	return Result;
