@@ -1,6 +1,7 @@
 #include "BlackHoleOrbitPawn.h"
 
 #include "BlackHoleCoordinates.h"
+#include "BlackHoleLook.h"
 #include "BlackHoleSubsystem.h"
 #include "Camera/CameraComponent.h"
 #include "Engine/World.h"
@@ -25,19 +26,6 @@ ABlackHoleOrbitPawn::ABlackHoleOrbitPawn()
 	Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("Camera"));
 	RootComponent = Camera;
 	Camera->SetFieldOfView(50.0f);
-
-	// Exposición fija: el brillo lo decide el trazador, no la adaptación automática.
-	FPostProcessSettings& Settings = Camera->PostProcessSettings;
-	Settings.bOverride_AutoExposureMethod = true;
-	Settings.AutoExposureMethod = AEM_Manual;
-	Settings.bOverride_AutoExposureApplyPhysicalCameraExposure = true;
-	Settings.AutoExposureApplyPhysicalCameraExposure = false;
-	Settings.bOverride_AutoExposureBias = true;
-	Settings.AutoExposureBias = 0.0f;
-	Settings.bOverride_VignetteIntensity = true;
-	Settings.VignetteIntensity = 0.0f;
-	Settings.bOverride_BloomIntensity = true;
-	Settings.BloomIntensity = 0.5f;
 }
 
 void ABlackHoleOrbitPawn::BeginPlay()
@@ -50,6 +38,8 @@ void ABlackHoleOrbitPawn::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
 	HandleMouse();
+	ApplyBlackHoleLook(Camera->PostProcessSettings,
+		GetWorld()->GetSubsystem<UBlackHoleSubsystem>()->GetParams().Effective(), IsDiagramMode());
 }
 
 double ABlackHoleOrbitPawn::GetFieldOfView() const

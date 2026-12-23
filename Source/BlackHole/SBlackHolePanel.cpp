@@ -245,6 +245,14 @@ void SBlackHolePanel::BuildControls(const TSharedRef<SVerticalBox>& Box) const
 		[](double V) { return FString::Printf(TEXT("%.0f°"), V); });
 	AddParam(TEXT("Exposición"), -10.0, 10.0, false, &FBlackHoleParams::ExposureEV,
 		[](double V) { return FString::Printf(TEXT("%+.1f EV"), V); });
+
+	const auto Percent = [](double V) { return FString::Printf(TEXT("%.0f %%"), 100.0 * V); };
+	AddHeading(Box, TEXT("ACABADO (ILUSTRATIVO)"));
+	AddToggle(Box, TEXT("Modo científico: apaga todo lo ilustrativo"), &FBlackHoleParams::bScientific);
+	AddToggle(Box, TEXT("Exposición automática"), &FBlackHoleParams::bAutoExposure);
+	AddParam(TEXT("Resplandor"), 0.0, 3.0, false, &FBlackHoleParams::BloomStrength, Percent);
+	AddParam(TEXT("Gradación de color"), 0.0, 1.0, false, &FBlackHoleParams::Grading, Percent);
+	AddParam(TEXT("Grano"), 0.0, 1.0, false, &FBlackHoleParams::Grain, Percent);
 }
 
 void SBlackHolePanel::BuildDiagramControls(const TSharedRef<SVerticalBox>& Box) const

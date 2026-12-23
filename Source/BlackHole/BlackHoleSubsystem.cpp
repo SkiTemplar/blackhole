@@ -20,7 +20,7 @@ void UBlackHoleSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 {
 	Super::OnWorldBeginPlay(InWorld);
 	ViewExtension = FSceneViewExtensions::NewExtension<FBlackHoleViewExtension>(&InWorld);
-	ViewExtension->SetState(Params, SimulationTime, Diagram);
+	ViewExtension->SetState(Params.Effective(), SimulationTime, Diagram);
 }
 
 void UBlackHoleSubsystem::Deinitialize()
@@ -35,7 +35,7 @@ void UBlackHoleSubsystem::Tick(float DeltaTime)
 	SimulationTime += Params.TimeRate * DeltaTime;
 	if (ViewExtension)
 	{
-		ViewExtension->SetState(Params, SimulationTime, Diagram);
+		ViewExtension->SetState(Params.Effective(), SimulationTime, Diagram);
 	}
 	TickCapture();
 }

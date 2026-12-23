@@ -27,6 +27,11 @@ namespace
 			{ TEXT("disk"), [](FBlackHoleParams& P, double V) { P.bShowDisk = V != 0.0; } },
 			{ TEXT("shift"), [](FBlackHoleParams& P, double V) { P.bFrequencyShift = V != 0.0; } },
 			{ TEXT("sky"), [](FBlackHoleParams& P, double V) { P.bShowSky = V != 0.0; } },
+			{ TEXT("scientific"), [](FBlackHoleParams& P, double V) { P.bScientific = V != 0.0; } },
+			{ TEXT("autoexposure"), [](FBlackHoleParams& P, double V) { P.bAutoExposure = V != 0.0; } },
+			{ TEXT("bloom"), [](FBlackHoleParams& P, double V) { P.BloomStrength = V; } },
+			{ TEXT("grading"), [](FBlackHoleParams& P, double V) { P.Grading = V; } },
+			{ TEXT("grain"), [](FBlackHoleParams& P, double V) { P.Grain = V; } },
 			{ TEXT("silhouette"), [](FBlackHoleParams& P, double V) { P.bSilhouette = V != 0.0; } },
 		};
 		return Setters;

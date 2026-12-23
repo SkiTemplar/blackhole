@@ -80,6 +80,10 @@ namespace
 			SHADER_PARAMETER_STRUCT_REF(FViewUniformShaderParameters, View)
 			SHADER_PARAMETER_RDG_TEXTURE(Texture2D<float4>, TraceTexture)
 			SHADER_PARAMETER(FIntPoint, OutputOffset)
+			SHADER_PARAMETER(FVector2f, OutputSize)
+			SHADER_PARAMETER(float, Grading)
+			SHADER_PARAMETER(float, Grain)
+			SHADER_PARAMETER(uint32, GrainSeed)
 			RENDER_TARGET_BINDING_SLOTS()
 		END_SHADER_PARAMETER_STRUCT()
 
@@ -135,7 +139,8 @@ void FBlackHoleViewExtension::SetupView(FSceneViewFamily& InViewFamily, FSceneVi
 	const FMatrix ViewProjection = InView.ViewMatrices.GetViewProjectionMatrix();
 	const FMatrix& Projection = InView.ViewMatrices.GetProjectionMatrix();
 
-	if (!DiskTemperatures || Params != LastParams)
+	const bool bTraceChanged = Params.TraceKey() != LastParams.TraceKey();
+	if (!DiskTemperatures || bTraceChanged)
 	{
 		DiskTemperatures = BuildDiskTable(Params);
 	}
@@ -146,7 +151,7 @@ void FBlackHoleViewExtension::SetupView(FSceneViewFamily& InViewFamily, FSceneVi
 	NewFrame.SimulationTime = float(FMath::Fmod(SimulationTime, TurbulenceCycle) + TurbulenceCycle);
 	NewFrame.Diagram = Diagram;
 	NewFrame.bValid = !Diagram && Position.Length() >= MinCameraRadius;
-	NewFrame.bResetHistory = !bHasLastFrame || Params != LastParams || !ViewProjection.Equals(LastViewProjection, 1e-6);
+	NewFrame.bResetHistory = !bHasLastFrame || bTraceChanged || !ViewProjection.Equals(LastViewProjection, 1e-6);
 
 	if (NewFrame.bValid)
 	{
@@ -258,7 +263,7 @@ FScreenPassTexture FBlackHoleViewExtension::Render_RenderThread(FRDGBuilder& Gra
 	Trace->SimulationTime = Frame.SimulationTime;
 	Trace->Turbulence = float(P.Turbulence);
 	Trace->ReferenceLogLuminance = Frame.ReferenceLogLuminance;
-	Trace->ExposureScale = float(BaseExposure * FMath::Pow(2.0, P.ExposureEV));
+	Trace->ExposureScale = float(BaseExposure);
 	Trace->HistoryWeight = float(PreviousSamples) / float(PreviousSamples + 1);
 	Trace->bShowDisk = P.bShowDisk;
 	Trace->bFrequencyShift = P.bFrequencyShift;
@@ -293,6 +298,10 @@ FScreenPassTexture FBlackHoleViewExtension::Render_RenderThread(FRDGBuilder& Gra
 	Composite->View = View.ViewUniformBuffer;
 	Composite->TraceTexture = TraceTexture;
 	Composite->OutputOffset = Output.ViewRect.Min;
+	Composite->OutputSize = FVector2f(Size);
+	Composite->Grading = float(P.Grading);
+	Composite->Grain = float(P.Grain);
+	Composite->GrainSeed = GFrameNumberRenderThread;
 	Composite->RenderTargets[0] = Output.GetRenderTargetBinding();
 	FPixelShaderUtils::AddFullscreenPass(GraphBuilder, ShaderMap, RDG_EVENT_NAME("Composite"),
 		TShaderMapRef<FBlackHoleCompositePS>(ShaderMap), Composite, Output.ViewRect);
