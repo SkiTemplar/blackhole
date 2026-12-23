@@ -10,7 +10,7 @@ struct FBlackHolePreset
 	FString Name;
 	FString Note; // Qué representa y en qué se aparta de la realidad.
 	FBlackHoleParams Params;
-	double Distance = 42.0;
+	double Distance = 65.0;
 	double Inclination = 80.0;
 	double FieldOfView = 50.0;
 	bool bCinematic = false; // Su acabado es parte de la propuesta: sale del modo científico.

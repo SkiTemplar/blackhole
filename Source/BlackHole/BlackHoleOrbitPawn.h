@@ -15,7 +15,7 @@ class BLACKHOLE_API ABlackHoleOrbitPawn : public APawn
 
 public:
 	static constexpr double MinDistance = 2.5;
-	static constexpr double MaxDistance = 200.0;
+	static constexpr double MaxDistance = 1000.0;
 
 	ABlackHoleOrbitPawn();
 
@@ -58,7 +58,7 @@ private:
 
 	struct FOrbit
 	{
-		double Distance = 42.0;
+		double Distance = 65.0;
 		double Inclination = 80.0;
 		double Azimuth = 0.0;
 	};

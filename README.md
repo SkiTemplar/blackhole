@@ -57,6 +57,8 @@ Consola: `bh.Preset m87` (`inicial`, `m87`, `sgra`, `tranquilo`, `schwarzschild`
 
 Al mapa se le quita el punteado de estrellas sin resolver, que ampliado parecía grano.
 Las estrellas se dibujan una a una para que sigan nítidas donde la gravedad amplía el cielo.
+Las posiciones y los colores son reales; el contraste es artístico: la diferencia de brillo entre estrellas
+está algo comprimida y el fondo difuso más tenue se lleva a negro.
 
 ## Compilar y probar
 

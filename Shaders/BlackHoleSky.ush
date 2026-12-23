@@ -22,12 +22,13 @@ StructuredBuffer<FSkyStar> SkyStars;
 
 static const int SkyFaceCells = 64;
 static const float SkyPi = 3.14159265f;
-static const float SkyMapGain = 0.15f;
+static const float SkyMapGain = 0.11f;
+static const float SkyMapToe = 0.04f; // Luminancia por debajo de la cual el fondo difuso cae a negro.
 static const float MaxStarSigma = 0.0007f; // El radio de búsqueda de SkyCatalog.h cuenta con él.
 static const float StarSigmaPixels = 0.85f;
-static const float StarGain = 14.0f;
+static const float StarGain = 26.0f;
 // Exponente sobre el flujo real: acerca las débiles a las brillantes, como hace el ojo.
-static const float StarCompression = 0.68f;
+static const float StarCompression = 0.85f;
 
 int SkyCellIndex(float3 D)
 {

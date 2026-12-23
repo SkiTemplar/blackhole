@@ -46,7 +46,7 @@ namespace
 		P.Name = TEXT("Tranquilo");
 		P.Note = TEXT("Apenas traga gas: solo se ve la sombra y el cielo deformado.");
 		P.Params.EddingtonRatio = FBlackHoleParams::MinEddingtonRatio;
-		P.Distance = 30.0;
+		P.Distance = 45.0;
 		P.bCinematic = true; // El disco fino del modo científico sería una lámina negra opaca.
 		return P;
 	}
@@ -61,7 +61,7 @@ namespace
 		P.Params.MassSolar = 10.0;
 		P.Params.EddingtonRatio = 0.1;
 		P.Params.DiskOuterRadius = 22.0;
-		P.Distance = 45.0;
+		P.Distance = 65.0;
 		P.Inclination = 80.0;
 		return P;
 	}
@@ -76,7 +76,7 @@ namespace
 		P.Params.MassSolar = 1.0e9;
 		P.Params.EddingtonRatio = 0.3;
 		P.Params.JetStrength = 0.7;
-		P.Distance = 85.0;
+		P.Distance = 120.0;
 		P.Inclination = 70.0;
 		P.bCinematic = true;
 		return P;
@@ -97,7 +97,7 @@ namespace
 		P.Params.BloomStrength = 1.8;
 		P.Params.Grading = 1.0;
 		P.Params.Grain = 0.25;
-		P.Distance = 38.0;
+		P.Distance = 52.0;
 		P.Inclination = 84.5;
 		P.bCinematic = true;
 		return P;
