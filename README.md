@@ -3,6 +3,12 @@
 Visualizador de un agujero negro de Kerr en Unreal Engine 5.6. Cada píxel integra en la GPU
 la geodésica nula del fotón que llega a la cámara; la distorsión no es un efecto de pantalla.
 
+![Disco de acreción con espín 0,9](docs/capturas/disco.jpg)
+
+| M87*, gas translúcido | M87* a la resolución del EHT |
+|---|---|
+| ![Gas de M87*](docs/capturas/m87-gas.jpg) | ![Vista del EHT](docs/capturas/m87-eht.jpg) |
+
 ## Qué se calcula
 
 - **Curvatura de la luz**: ecuaciones de Hamilton en coordenadas de Kerr-Schild, con RK4 y paso
