@@ -194,12 +194,15 @@ float3 ShadeRealSky(float3 Direction, float Shift)
 	const float Shift4 = Shift * Shift * Shift * Shift;
 	float3 Color = SampleSkyMap(D, PixelAngle) * (SkyMapGain * Shift4);
 
+	// Puntos del tamaño del píxel a cualquier resolución; las más brillantes, algo mayores.
+	const float BaseSigma = min(StarSigmaPixels * PixelAngle, MaxStarSigma);
 	const int Cell = SkyCellIndex(D);
 	for (uint I = SkyStarOffsets[Cell]; I < SkyStarOffsets[Cell + 1]; ++I)
 	{
 		const FSkyStar Star = SkyStars[I];
 		const float3 Offset = D - Star.Direction;
-		const float Falloff = exp(-0.5f * dot(Offset, Offset) / (StarSigma * StarSigma));
+		const float Sigma = BaseSigma * (1.0f + 0.3f * saturate((2.5f - Star.Magnitude) / 3.0f));
+		const float Falloff = exp(-0.5f * dot(Offset, Offset) / (Sigma * Sigma));
 		if (Falloff < 1e-5f)
 		{
 			continue;

@@ -55,6 +55,7 @@ Consola: `bh.Preset m87` (`inicial`, `m87`, `sgra`, `tranquilo`, `schwarzschild`
   Gaia DR2 (ESA/Gaia/DPAC). https://svs.gsfc.nasa.gov/4851/
 - Estrellas: catálogo Hipparcos (ESA, 1997), vía VizieR (I/239), CDS, Estrasburgo.
 
+Al mapa se le quita el punteado de estrellas sin resolver, que ampliado parecía grano.
 Las estrellas se dibujan una a una para que sigan nítidas donde la gravedad amplía el cielo.
 
 ## Compilar y probar
