@@ -92,3 +92,9 @@ Validar la sombra trazada en GPU contra el borde analítico (tolerancia de 1 pí
 powershell -File Tools/capturar.ps1 -Salida .scratch\s.png -Parametros 'spin=0.9 distance=30 inclination=90 fov=50 silhouette=1'
 uv run --with pillow --with numpy python Tools/validar_sombra.py .scratch\s.png 0.9 30 50
 ```
+
+## Licencia
+
+El código se publica con licencia [MIT](LICENSE). Los datos de `Content/Sky` no entran en ella: derivan del mapa de
+NASA/Goddard SVS (Gaia DR2, ESA/Gaia/DPAC) y del catálogo Hipparcos (ESA), y conservan las condiciones y los créditos
+de sus fuentes, citados en «Cielo real».
