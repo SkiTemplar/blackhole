@@ -28,6 +28,7 @@ private:
 	void ToggleDiagram();
 	void TogglePause();
 	void SaveCapture();
+	void ToggleScientific();
 
 	TSharedPtr<SBlackHolePanel> Panel;
 	double TimeRateBeforePause = 0.0;

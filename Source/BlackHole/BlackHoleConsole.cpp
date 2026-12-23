@@ -1,6 +1,7 @@
 #include "BlackHole.h"
 #include "BlackHoleGameMode.h"
 #include "BlackHoleOrbitPawn.h"
+#include "BlackHolePresets.h"
 #include "BlackHoleSubsystem.h"
 #include "Engine/World.h"
 #include "GeodesicDiagram.h"
@@ -92,6 +93,19 @@ namespace
 		Subsystem->SetParams(Params);
 	}
 
+	void SelectPreset(const TArray<FString>& Args, UWorld* World)
+	{
+		ABlackHoleOrbitPawn* Pawn = Cast<ABlackHoleOrbitPawn>(UGameplayStatics::GetPlayerPawn(World, 0));
+		const FBlackHolePreset* Preset = Args.IsEmpty() ? nullptr : BlackHolePresets::Find(Args[0]);
+		if (!Pawn || !Preset)
+		{
+			const FString Ids = FString::JoinBy(BlackHolePresets::All(), TEXT(" | "), [](const FBlackHolePreset& P) { return P.Id; });
+			UE_LOG(LogBlackHole, Error, TEXT("Uso: bh.Preset <%s>"), *Ids);
+			return;
+		}
+		Pawn->ApplyPreset(*Preset);
+	}
+
 	void CaptureImage(const TArray<FString>& Args, UWorld* World)
 	{
 		UBlackHoleSubsystem* Subsystem = World ? World->GetSubsystem<UBlackHoleSubsystem>() : nullptr;
@@ -109,6 +123,11 @@ namespace
 		TEXT("bh.Set"),
 		TEXT("Cambia parámetros: bh.Set spin=0.9 distance=40 inclination=80 ..."),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&SetValues));
+
+	FAutoConsoleCommandWithWorldAndArgs PresetCommand(
+		TEXT("bh.Preset"),
+		TEXT("Aplica un preajuste: bh.Preset m87"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&SelectPreset));
 
 	FAutoConsoleCommandWithWorldAndArgs CaptureCommand(
 		TEXT("bh.Capture"),

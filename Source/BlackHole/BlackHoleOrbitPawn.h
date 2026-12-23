@@ -32,6 +32,9 @@ public:
 	void SetAzimuth(double Value);
 	void SetFieldOfView(double Value);
 
+	/** Aplica parámetros y encuadre; si estaba en la vista de geodésicas, vuelve a la imagen. */
+	void ApplyPreset(const struct FBlackHolePreset& Preset);
+
 	/**
 	 * Congela al observador en la posición actual y pasa a verlo desde fuera junto con sus
 	 * geodésicas; al desactivarlo, la cámara vuelve a donde estaba.

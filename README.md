@@ -19,7 +19,8 @@ la geodésica nula del fotón que llega a la cámara; la distorsión no es un ef
 - El acabado: exposición automática, resplandor, gradación de color y grano.
 - El cielo: estrellas y banda galáctica procedimentales, no un catálogo. Su brillo respecto al disco es libre.
 - La exposición es relativa al pico del disco; no representa el brillo absoluto.
-- El modo científico (`bh.Set scientific=1`) apaga turbulencia, detalle y acabado sin perder los valores elegidos.
+- El preajuste «Estilo cine» quita el Doppler y el desplazamiento gravitatorio: no es lo que se vería.
+- El modo científico (`F` o `bh.Set scientific=1`) apaga turbulencia, detalle y acabado sin perder los valores elegidos.
 - La cámara es un observador estático: al moverla no se añade aberración por su velocidad.
 
 ## Uso
@@ -33,13 +34,14 @@ Abrir `BlackHole.uproject` y pulsar *Play*.
 | `Espacio` | Pausar; la imagen acumula hasta 1024 muestras por píxel |
 | `G` | Ver desde fuera las geodésicas del observador; otra vez para volver |
 | `H` | Mostrar u ocultar el panel |
+| `F` | Activar o quitar el modo científico |
 | `C` | Guardar una captura en `Saved/Screenshots` |
 
 La vista de geodésicas congela al observador y dibuja un abanico de sus rayos, trazados con el
 integrador de CPU: rojos los que acaban en el horizonte, naranjas los que vienen del disco y azules
 los del cielo. Está en coordenadas cartesianas de Kerr-Schild, donde el horizonte es un esferoide achatado.
 
-Consola: `bh.Set spin=0.9 distance=40 inclination=80`, `bh.Set geodesics=1 roll=90 rays=41` y `bh.Capture <fichero.png> [fotogramas] [ui] [quit]`.
+Consola: `bh.Preset m87` (`inicial`, `m87`, `sgra`, `schwarzschild`, `cine`), `bh.Set spin=0.9 distance=40 inclination=80`, `bh.Set geodesics=1 roll=90 rays=41` y `bh.Capture <fichero.png> [fotogramas] [ui] [quit]`.
 
 ## Compilar y probar
 

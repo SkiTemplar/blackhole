@@ -44,6 +44,7 @@ void ABlackHolePlayerController::SetupInputComponent()
 	InputComponent->BindKey(EKeys::G, IE_Pressed, this, &ABlackHolePlayerController::ToggleDiagram);
 	InputComponent->BindKey(EKeys::SpaceBar, IE_Pressed, this, &ABlackHolePlayerController::TogglePause);
 	InputComponent->BindKey(EKeys::C, IE_Pressed, this, &ABlackHolePlayerController::SaveCapture);
+	InputComponent->BindKey(EKeys::F, IE_Pressed, this, &ABlackHolePlayerController::ToggleScientific);
 }
 
 void ABlackHolePlayerController::SetPanelVisible(bool bVisible)
@@ -88,6 +89,14 @@ void ABlackHolePlayerController::SaveCapture()
 	const FString Name = FString::Printf(TEXT("BlackHole_%s.png"), *FDateTime::Now().ToString());
 	GetWorld()->GetSubsystem<UBlackHoleSubsystem>()->RequestCapture(
 		FPaths::ConvertRelativePathToFull(FPaths::ScreenShotDir() / Name), 1, false, false);
+}
+
+void ABlackHolePlayerController::ToggleScientific()
+{
+	UBlackHoleSubsystem* Subsystem = GetWorld()->GetSubsystem<UBlackHoleSubsystem>();
+	FBlackHoleParams Params = Subsystem->GetParams();
+	Params.bScientific = !Params.bScientific;
+	Subsystem->SetParams(Params);
 }
 
 ABlackHoleGameMode::ABlackHoleGameMode()

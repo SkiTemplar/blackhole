@@ -2,6 +2,7 @@
 
 #include "BlackHoleCoordinates.h"
 #include "BlackHoleLook.h"
+#include "BlackHolePresets.h"
 #include "BlackHoleSubsystem.h"
 #include "Camera/CameraComponent.h"
 #include "Engine/World.h"
@@ -68,6 +69,16 @@ void ABlackHoleOrbitPawn::SetAzimuth(double Value)
 void ABlackHoleOrbitPawn::SetFieldOfView(double Value)
 {
 	Camera->SetFieldOfView(float(FMath::Clamp(Value, 5.0, 120.0)));
+}
+
+void ABlackHoleOrbitPawn::ApplyPreset(const FBlackHolePreset& Preset)
+{
+	SetDiagramMode(false);
+	UBlackHoleSubsystem* Subsystem = GetWorld()->GetSubsystem<UBlackHoleSubsystem>();
+	Subsystem->SetParams(BlackHolePresets::Apply(Subsystem->GetParams(), Preset));
+	SetFieldOfView(Preset.FieldOfView);
+	SetInclination(Preset.Inclination);
+	SetDistance(Preset.Distance);
 }
 
 void ABlackHoleOrbitPawn::SetDiagramMode(bool bEnabled)
