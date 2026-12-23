@@ -14,7 +14,7 @@ struct FBlackHoleParams
 	double DiskDetail = 0.7;        // Filamentos y borde deshilachado, también ilustrativos.
 	double ExposureEV = 0.0;
 	double StepScale = 0.08;        // Longitud del paso RK4 en fracciones del radio.
-	int32 MaxSteps = 600;
+	int32 MaxSteps = 1300;          // Con menos, los rayos casi críticos se agotan y la sombra crece a espín extremo.
 	bool bShowDisk = true;
 	bool bFrequencyShift = true;    // Doppler y desplazamiento gravitatorio.
 	bool bLimbDarkening = true;     // Atmósfera dominada por dispersión de electrones.
