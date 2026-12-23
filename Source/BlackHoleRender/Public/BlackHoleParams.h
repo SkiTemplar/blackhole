@@ -29,10 +29,21 @@ struct FBlackHoleParams
 	double Grading = 0.8;           // Gradación de color y viñeta; 0 = sin tocar.
 	double Grain = 0.0;
 	double JetStrength = 0.0;       // Chorros polares; su forma y su brillo son ilustrativos.
+	bool bThickGas = false;         // Gas caliente y translúcido a 230 GHz en vez del disco fino. Ver GasModel.h.
+	double GasDensity = 7.0e6;      // Electrones por cm^3 a r = 2 M.
+	double GasThickness = 0.3;      // Anchura en cos(theta).
+	double GasTemperature = 1.7e11; // De los electrones, en kelvin, a r = 2 M.
+	double GasBeta = 10.0;          // Presión del gas entre la magnética.
+	bool bTelescopeView = false;    // Imagen del gas emborronada a la resolución del EHT.
+	double BeamWidth = 5.2;         // Anchura a media altura del haz, en M a la distancia del agujero.
 	bool bSilhouette = false;       // Blanco = el rayo escapa; negro = cae. Para validar la sombra.
 
 	static constexpr double MinEddingtonRatio = 1.0e-10;
 	static constexpr double MaxFilterDecades = 13.0;
+	static constexpr double MinGasDensity = 1.0e2;
+	static constexpr double MaxGasDensity = 1.0e9;
+	static constexpr double MinGasTemperature = 3.0e10;
+	static constexpr double MaxGasTemperature = 2.0e12;
 
 	bool operator==(const FBlackHoleParams&) const = default;
 

@@ -19,6 +19,11 @@ FBlackHoleParams FBlackHoleParams::Sanitized() const
 	Result.Grain = FMath::Clamp(Grain, 0.0, 1.0);
 	Result.JetStrength = FMath::Clamp(JetStrength, 0.0, 1.0);
 	Result.SkyYaw = FMath::Clamp(SkyYaw, -180.0, 180.0);
+	Result.GasDensity = FMath::Clamp(GasDensity, MinGasDensity, MaxGasDensity);
+	Result.GasThickness = FMath::Clamp(GasThickness, 0.1, 1.5);
+	Result.GasTemperature = FMath::Clamp(GasTemperature, MinGasTemperature, MaxGasTemperature);
+	Result.GasBeta = FMath::Clamp(GasBeta, 0.01, 1000.0);
+	Result.BeamWidth = FMath::Clamp(BeamWidth, 0.5, 15.0);
 	Result.StepScale = FMath::Clamp(StepScale, 0.02, 0.25);
 	Result.MaxSteps = FMath::Clamp(MaxSteps, 50, 2000);
 	return Result;
@@ -27,7 +32,21 @@ FBlackHoleParams FBlackHoleParams::Sanitized() const
 FBlackHoleParams FBlackHoleParams::Effective() const
 {
 	FBlackHoleParams Result = *this;
-	if (bRealBrightness)
+	Result.bTelescopeView = bTelescopeView && bThickGas && !bSilhouette;
+	if (bThickGas)
+	{
+		Result.bRealBrightness = false; // Brilla en radio: a simple vista no se vería.
+	}
+	if (Result.bTelescopeView)
+	{
+		Result.bShowSky = false;
+		Result.bAutoExposure = false;
+		Result.BloomStrength = 0.0;
+		Result.Grading = 0.0;
+		Result.Grain = 0.0;
+		Result.JetStrength = 0.0;
+	}
+	if (Result.bRealBrightness)
 	{
 		Result.bAutoExposure = false;
 	}
@@ -62,5 +81,7 @@ FBlackHoleParams FBlackHoleParams::TraceKey() const
 	Result.BloomStrength = Defaults.BloomStrength;
 	Result.Grading = Defaults.Grading;
 	Result.Grain = Defaults.Grain;
+	Result.bTelescopeView = Defaults.bTelescopeView;
+	Result.BeamWidth = Defaults.BeamWidth;
 	return Result;
 }

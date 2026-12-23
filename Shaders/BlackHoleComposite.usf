@@ -8,6 +8,17 @@ float2 OutputSize;
 float Grading;
 float Grain;
 uint GrainSeed;
+uint bTelescopeView;
+Texture2D<float> BeamTexture;
+Texture2D<float> BeamPeak;
+SamplerState BeamSampler;
+float2 BeamUvScale;
+
+/** Escala de color de las imágenes del EHT (afmhot), relativa al máximo. */
+float3 TelescopeColor(float Level)
+{
+	return pow(saturate(float3(2.0f * Level, 2.0f * Level - 0.5f, 2.0f * Level - 1.0f)), 2.2f);
+}
 
 /** Gradación estética en HDR lineal: hombro que conserva el tono, saturación, tinte partido y viñeta. */
 float3 ApplyGrading(float3 Color, float2 Uv)
@@ -27,6 +38,11 @@ void MainPS(float4 SvPosition : SV_POSITION, out float4 OutColor : SV_Target0)
 {
 	const int2 Pixel = int2(SvPosition.xy) - OutputOffset;
 	float3 Color = TraceTexture.Load(int3(Pixel, 0)).rgb;
+	if (bTelescopeView)
+	{
+		const float2 Uv = (float2(Pixel) + 0.5f) * BeamUvScale;
+		Color = TelescopeColor(BeamTexture.SampleLevel(BeamSampler, Uv, 0) / max(BeamPeak.Load(int3(0, 0, 0)), 1e-12f));
+	}
 	if (Grading > 0.0f)
 	{
 		Color = lerp(Color, ApplyGrading(Color, (float2(Pixel) + 0.5f) / OutputSize), Grading);

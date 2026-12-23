@@ -11,11 +11,20 @@ la geodésica nula del fotón que llega a la cámara; la distorsión no es un ef
   cuerpo negro (ley de Planck y funciones CIE 1931).
 - **Desplazamiento de frecuencia**: Doppler y gravitatorio exactos para gas en órbita circular.
 - **Oscurecimiento de borde**: ley de Chandrasekhar para una atmósfera dominada por dispersión.
+- **Gas grueso y translúcido** (`bh.Set gas=1`; preajustes M87* y Sgr A*): emisión y absorción sincrotrón térmica a
+  230 GHz a lo largo de cada rayo. El transporte reproduce los cinco casos publicados por Gold et al. (2020) para
+  verificar los códigos del EHT, con menos del 2 % de diferencia.
 - **Retardo de la luz**: cada punto del disco se ve en el instante en que emitió.
 
 ## Qué es ilustrativo
 
 - La turbulencia y el detalle fino del disco (el modelo analítico es axisimétrico); con los deslizadores a 0 desaparecen.
+- El reparto del gas grueso: leyes de potencias suaves (Broderick y Loeb, 2006) con giro y caída, no una simulación de
+  fluidos. Densidad, temperatura y campo están **elegidos** para dar el flujo y el tamaño del anillo que midió el EHT,
+  así que esa coincidencia no es una predicción. Sus grumos (deslizador de turbulencia) son inventados y su color, falso:
+  brilla en ondas de radio. Las estrellas que se ven a través tampoco saldrían en una imagen de radio.
+- «Como lo vería el EHT» (`bh.Set telescope=1`) convoluciona con un haz gaussiano de 20 microsegundos de arco y usa su
+  escala de color. No simula la reconstrucción a partir de los telescopios ni la orientación real en el cielo.
 - El acabado: exposición automática, resplandor, gradación de color y grano.
 - El cielo es real, pero **visto desde la Tierra**: ni M87* ni otro agujero lejano lo tendrían. Su orientación, su nivel
   respecto al disco y el contraste entre estrellas son libres. `bh.Set realsky=0` vuelve al cielo procedimental.

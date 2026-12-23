@@ -1,0 +1,69 @@
+#include "/Engine/Public/Platform.ush"
+
+// Emborrona la intensidad del gas hasta la resolución de un telescopio: reduce, dos pasadas gaussianas y máximo.
+
+Texture2D<float4> TraceTexture;
+Texture2D<float> InputTexture;
+RWTexture2D<float> OutputTexture;
+int2 InputSize;
+int2 OutputSize;
+int2 Direction;
+int Factor;
+float Sigma;
+
+[numthreads(8, 8, 1)]
+void DownsampleCS(uint3 Id : SV_DispatchThreadID)
+{
+	if (any(int2(Id.xy) >= OutputSize))
+	{
+		return;
+	}
+	float Sum = 0.0f;
+	for (int Y = 0; Y < Factor; ++Y)
+	{
+		for (int X = 0; X < Factor; ++X)
+		{
+			Sum += TraceTexture.Load(int3(min(int2(Id.xy) * Factor + int2(X, Y), InputSize - 1), 0)).a;
+		}
+	}
+	OutputTexture[Id.xy] = Sum / (Factor * Factor);
+}
+
+[numthreads(8, 8, 1)]
+void BlurCS(uint3 Id : SV_DispatchThreadID)
+{
+	const int2 Pixel = int2(Id.xy);
+	if (any(Pixel >= OutputSize))
+	{
+		return;
+	}
+	const int Radius = int(ceil(3.0f * Sigma));
+	float Sum = 0.0f;
+	float Total = 0.0f;
+	for (int I = -Radius; I <= Radius; ++I)
+	{
+		const float Weight = exp(-0.5f * I * I / (Sigma * Sigma));
+		const int2 Source = Pixel + I * Direction;
+		Total += Weight; // Fuera de la imagen no hay luz.
+		if (all(Source >= 0) && all(Source < OutputSize))
+		{
+			Sum += Weight * InputTexture.Load(int3(Source, 0));
+		}
+	}
+	OutputTexture[Pixel] = Sum / Total;
+}
+
+/** Tras el desenfoque la imagen es suave: basta una rejilla para hallar el máximo. */
+[numthreads(1, 1, 1)]
+void PeakCS()
+{
+	float Peak = 0.0f;
+	for (int Y = 0; Y < 36; ++Y)
+	{
+		for (int X = 0; X < 64; ++X)
+		{
+			Peak = max(Peak, InputTexture.Load(int3((float2(X, Y) + 0.5f) / float2(64.0f, 36.0f) * float2(InputSize), 0)));
+		}
+	}
+	OutputTexture[int2(0, 0)] = Peak;
+}

@@ -1,0 +1,66 @@
+#pragma once
+
+// Gas caliente, grueso y translúcido a 230 GHz. Versión en simple precisión de
+// Source/BlackHoleRender/Private/GasModel.cpp; cualquier cambio debe hacerse en ambos ficheros.
+
+float GasInnerTemperature;
+float GasOpacityScale;
+float GasFieldScale;
+float GasThickness;
+float GasOuterRadius;
+float GasReference;
+uint bThickGas;
+
+struct FGasFlow
+{
+	float Energy; // Energía del fotón en el sistema del gas, con E = 1 en el infinito.
+	float Omega;  // Velocidad angular.
+};
+
+/** A es el espín del agujero; Q, el momento del rayo trazado, y Lambda, el momento angular del fotón real. */
+FGasFlow EvaluateGasFlow(float3 X, float3 Q, float R, float Lambda, float A)
+{
+	const float Cos2 = X.z * X.z / (R * R);
+	const float Sin2 = max(1.0f - Cos2, 1e-6f);
+	const float Rho2 = R * R + A * A;
+	const float Delta = max(Rho2 - 2.0f * R, 1e-5f);
+	const float SigmaDelta = (R * R + A * A * Cos2) * Delta;
+	const float Tt = Rho2 * Rho2 - A * A * Delta * Sin2;
+	const float PhiPhi = Delta / Sin2 - A * A;
+	const float Cylindrical = R * sqrt(Sin2);
+	const float Momentum = Cylindrical * sqrt(Cylindrical) / (1.0f + Cylindrical);
+	const float Norm = (Tt - 4.0f * A * R * Momentum - Momentum * Momentum * PhiPhi) / SigmaDelta;
+	// El gas gira y cae como si viniera en reposo del infinito (Infall = 1 en GasModel.cpp).
+	const float Radial = max(Norm - 1.0f, 0.0f);
+	const float Ut = sqrt((1.0f + Radial) / Norm);
+	const float3 Radius = float3((R * X.x - A * X.y) / Rho2, (R * X.y + A * X.x) / Rho2, X.z / R);
+	const float PhotonRadial = 2.0f * R - A * Lambda - Delta * dot(Radius, Q);
+
+	FGasFlow Flow;
+	Flow.Energy = Ut * (Tt - 2.0f * A * R * (Momentum + Lambda) - Lambda * Momentum * PhiPhi) / SigmaDelta
+		+ sqrt(Radial / SigmaDelta) * PhotonRadial;
+	Flow.Omega = (2.0f * A * R + PhiPhi * Momentum) / (Tt - 2.0f * A * R * Momentum);
+	return Flow;
+}
+
+/** Función fuente en el sistema del gas entre el cuadrado de la razón de frecuencias (x) y absorción por unidad de longitud (y); DensityFactor es la turbulencia ilustrativa. */
+float2 EvaluateGas(float R, float CosTheta, float FrequencyRatio, float DensityFactor)
+{
+	const float Vertical = CosTheta / GasThickness;
+	const float Edge = 1.0f - smoothstep(0.5f, 1.0f, R / GasOuterRadius);
+	const float Density = DensityFactor * Edge * pow(0.5f * R, -1.1f) * exp(-0.5f * Vertical * Vertical);
+	const float Theta = GasInnerTemperature * pow(0.5f * R, -0.84f);
+	const float Field = GasFieldScale * sqrt(Density / R);
+	const float X = 54777.0f * FrequencyRatio / max(Field * Theta * Theta, 1e-20f);
+	const float Emission = 4.0505f * pow(X, -1.0f / 6.0f)
+		* (1.0f + 0.40f * pow(X, -0.25f) + 0.5316f / sqrt(X))
+		* exp(-1.8899f * pow(X, 1.0f / 3.0f));
+	return float2(Theta, GasOpacityScale * Density * Emission / (Theta * Theta * Theta * FrequencyRatio));
+}
+
+/** Color falso: el gas brilla en ondas de radio, invisibles para el ojo. */
+float3 GasColor(float Intensity)
+{
+	const float Level = Intensity / GasReference;
+	return Level * lerp(float3(1.25f, 0.36f, 0.06f), float3(1.15f, 0.78f, 0.42f), saturate(0.6f * Level));
+}

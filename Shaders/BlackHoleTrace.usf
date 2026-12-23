@@ -2,6 +2,7 @@
 #include "KerrGeodesic.ush"
 #include "BlackHoleNoise.ush"
 #include "BlackHoleSky.ush"
+#include "BlackHoleGas.ush"
 
 float4 TetradTime;
 float4 TetradForward;
@@ -279,8 +280,50 @@ float3 ShadeJet(float3 X, float3 Q, float TravelTime, float LocalEnergy)
 	return float3(0.55f, 0.78f, 1.35f) * (JetGain * JetScale * Density * (Sheath + Spine) * pow(max(Shift, 0.0f), 2.7f));
 }
 
-float3 TracePixel(float2 Ndc)
+/** Densidad relativa ilustrativa: grumos arrastrados por el giro del gas. */
+float GasTurbulence(float3 X, float R, float Omega, float Time)
 {
+	const float Period = 70.0f; // Divisor del ciclo del reloj, como en DiskTurbulence.
+	const float Phi = atan2(X.y, X.x);
+	const float LogR = log(R);
+	float Sum = 0.0f;
+	for (int I = 0; I < 2; ++I)
+	{
+		const float Phase = Time / Period + 0.5f * I;
+		const float Age = frac(Phase);
+		const float Angle = Phi - Omega * (Age - 0.5f) * Period;
+		const float3 P = float3(2.2f * cos(Angle), 2.2f * sin(Angle), 4.5f * LogR + 31.0f * I + 7.0f * fmod(floor(Phase), 64.0f));
+		Sum += (1.0f - abs(2.0f * Age - 1.0f)) * BlackHoleFbm(P + float3(0.0f, 0.0f, 2.0f * X.z / R), 3);
+	}
+	return exp(4.0f * Turbulence * (Sum - 0.5f) * 2.0f);
+}
+
+/** Suma a Intensity lo que emite el gas en el tramo X0-X, de incremento afín H, y atenúa lo que hay detrás. */
+void MarchGas(float3 X, float3 Q, float Lambda, float H, float TravelTime, float LocalEnergy, inout float Intensity, inout float Transmittance)
+{
+	const float R = KerrRadius(X, -Spin);
+	if (R >= GasOuterRadius || R <= 1.005f * HorizonRadius)
+	{
+		return;
+	}
+	const float CosTheta = X.z / R;
+	if (abs(CosTheta) > 4.0f * GasThickness)
+	{
+		return;
+	}
+	const FGasFlow Flow = EvaluateGasFlow(X, Q, R, Lambda, Spin);
+	const float Ratio = max(Flow.Energy / LocalEnergy, 1e-3f);
+	const float Seen = bFrequencyShift ? Ratio : 1.0f;
+	const float Clumps = Turbulence > 0.0f ? GasTurbulence(X, R, Flow.Omega, SimulationTime - TravelTime) : 1.0f;
+	const float2 Gas = EvaluateGas(R, CosTheta, Seen, Clumps);
+	const float Passed = exp(-Gas.y * Flow.Energy * H);
+	Intensity += Transmittance * (1.0f - Passed) * Gas.x / Seen;
+	Transmittance *= Passed;
+}
+
+float3 TracePixel(float2 Ndc, out float GasIntensity)
+{
+	GasIntensity = 0.0f;
 	const float3 N = normalize(float3(1.0f, Ndc * TanHalfFov));
 	const float4 Raw = TetradTime + TetradForward * N.x + TetradRight * N.y + TetradUp * N.z;
 	const float LocalEnergy = -1.0f / Raw.x; // Energía medida por la cámara para un fotón con E = 1.
@@ -292,6 +335,7 @@ float3 TracePixel(float2 Ndc)
 	float3 Color = 0.0f;
 	float Transmittance = 1.0f;
 	FKerrDerivative D = KerrRhs(X, Q, A);
+	const float Lambda = -(X.x * Q.y - X.y * Q.x); // Se conserva a lo largo del rayo.
 
 	for (int Step = 0; Step < MaxSteps; ++Step)
 	{
@@ -320,7 +364,16 @@ float3 TracePixel(float2 Ndc)
 			}
 		}
 
-		if (bShowDisk && !bSilhouette && X0.z * X.z < 0.0f)
+		if (bThickGas && bShowDisk && !bSilhouette && min(R0, R) < GasOuterRadius && R > HorizonRadius)
+		{
+			MarchGas(HermitePosition(X0, X, D0.DX * H, D.DX * H, 0.5f), 0.5f * (Q0 + Q), Lambda, H, 0.5f * (T0 + TravelTime), LocalEnergy, GasIntensity, Transmittance);
+			if (Transmittance < 0.005f)
+			{
+				return Color;
+			}
+		}
+
+		if (bShowDisk && !bThickGas && !bSilhouette && X0.z * X.z < 0.0f)
 		{
 			const float S = FindPlaneCrossing(X0.z, X.z, D0.DX.z * H, D.DX.z * H);
 			const float3 Hit = HermitePosition(X0, X, D0.DX * H, D.DX * H, S);
@@ -367,12 +420,17 @@ void MainCS(uint3 DispatchThreadId : SV_DispatchThreadID)
 
 	const float2 Uv = (float2(Pixel) + 0.5f + Jitter) / float2(OutputSize);
 	const float2 Ndc = float2(2.0f * Uv.x - 1.0f, 1.0f - 2.0f * Uv.y);
-	float3 Color = TracePixel(Ndc) * (bSilhouette ? 1.0f : ExposureScale);
+	float GasIntensity;
+	float3 Color = TracePixel(Ndc, GasIntensity);
+	GasIntensity = isfinite(GasIntensity) ? GasIntensity : 0.0f;
+	Color = (Color + GasColor(GasIntensity)) * (bSilhouette ? 1.0f : ExposureScale);
 	Color = min(select(isfinite(Color), Color, 0.0f), MaxRadiance);
 
 	if (HistoryWeight > 0.0f)
 	{
-		Color = lerp(Color, HistoryTexture.Load(int3(Pixel, 0)).rgb, HistoryWeight);
+		const float4 Previous = HistoryTexture.Load(int3(Pixel, 0));
+		Color = lerp(Color, Previous.rgb, HistoryWeight);
+		GasIntensity = lerp(GasIntensity, Previous.a, HistoryWeight);
 	}
-	OutputTexture[Pixel] = float4(Color, 1.0f);
+	OutputTexture[Pixel] = float4(Color, GasIntensity);
 }

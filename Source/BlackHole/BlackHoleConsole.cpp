@@ -40,6 +40,13 @@ namespace
 			{ TEXT("bloom"), [](FBlackHoleParams& P, double V) { P.BloomStrength = V; } },
 			{ TEXT("grading"), [](FBlackHoleParams& P, double V) { P.Grading = V; } },
 			{ TEXT("grain"), [](FBlackHoleParams& P, double V) { P.Grain = V; } },
+			{ TEXT("gas"), [](FBlackHoleParams& P, double V) { P.bThickGas = V != 0.0; } },
+			{ TEXT("gasdensity"), [](FBlackHoleParams& P, double V) { P.GasDensity = V; } },
+			{ TEXT("gasthickness"), [](FBlackHoleParams& P, double V) { P.GasThickness = V; } },
+			{ TEXT("gastemperature"), [](FBlackHoleParams& P, double V) { P.GasTemperature = V; } },
+			{ TEXT("gasbeta"), [](FBlackHoleParams& P, double V) { P.GasBeta = V; } },
+			{ TEXT("telescope"), [](FBlackHoleParams& P, double V) { P.bTelescopeView = V != 0.0; } },
+			{ TEXT("beam"), [](FBlackHoleParams& P, double V) { P.BeamWidth = V; } },
 			{ TEXT("silhouette"), [](FBlackHoleParams& P, double V) { P.bSilhouette = V != 0.0; } },
 		};
 		return Setters;

@@ -1,7 +1,9 @@
 #include "BlackHoleViewExtension.h"
 
+#include "BeamPass.h"
 #include "BlackHoleCoordinates.h"
 #include "Blackbody.h"
+#include "GasModel.h"
 #include "GlobalShader.h"
 #include "KerrGeodesic.h"
 #include "KerrPhysics.h"
@@ -61,6 +63,13 @@ namespace
 			SHADER_PARAMETER(uint32, bLimbDarkening)
 			SHADER_PARAMETER(uint32, bShowSky)
 			SHADER_PARAMETER(uint32, bSilhouette)
+			SHADER_PARAMETER(uint32, bThickGas)
+			SHADER_PARAMETER(float, GasInnerTemperature)
+			SHADER_PARAMETER(float, GasOpacityScale)
+			SHADER_PARAMETER(float, GasFieldScale)
+			SHADER_PARAMETER(float, GasThickness)
+			SHADER_PARAMETER(float, GasOuterRadius)
+			SHADER_PARAMETER(float, GasReference)
 			SHADER_PARAMETER(uint32, bRealSky)
 			SHADER_PARAMETER(FVector3f, GalaxyCenter)
 			SHADER_PARAMETER(FVector3f, GalaxyRotation)
@@ -99,6 +108,11 @@ namespace
 			SHADER_PARAMETER(float, Grading)
 			SHADER_PARAMETER(float, Grain)
 			SHADER_PARAMETER(uint32, GrainSeed)
+			SHADER_PARAMETER(uint32, bTelescopeView)
+			SHADER_PARAMETER_RDG_TEXTURE(Texture2D<float>, BeamTexture)
+			SHADER_PARAMETER_RDG_TEXTURE(Texture2D<float>, BeamPeak)
+			SHADER_PARAMETER_SAMPLER(SamplerState, BeamSampler)
+			SHADER_PARAMETER(FVector2f, BeamUvScale)
 			RENDER_TARGET_BINDING_SLOTS()
 		END_SHADER_PARAMETER_STRUCT()
 
@@ -351,6 +365,15 @@ FScreenPassTexture FBlackHoleViewExtension::Render_RenderThread(FRDGBuilder& Gra
 	Trace->bLimbDarkening = P.bLimbDarkening;
 	Trace->bShowSky = P.bShowSky;
 	Trace->bSilhouette = P.bSilhouette;
+	const GasModel::FGas Gas = GasModel::MakeGas(P);
+	const GasModel::FScales GasScales = GasModel::MakeScales(Gas);
+	Trace->bThickGas = P.bThickGas;
+	Trace->GasInnerTemperature = float(GasScales.Temperature);
+	Trace->GasOpacityScale = float(GasScales.Opacity);
+	Trace->GasFieldScale = float(GasScales.Field);
+	Trace->GasThickness = float(Gas.Thickness);
+	Trace->GasOuterRadius = float(Gas.OuterRadius);
+	Trace->GasReference = float(GasModel::ReferenceIntensity(Gas));
 	Trace->bRealSky = bRealSky;
 	Trace->GalaxyCenter = FVector3f(Axes.Center);
 	Trace->GalaxyRotation = FVector3f(Axes.Rotation);
@@ -396,6 +419,15 @@ FScreenPassTexture FBlackHoleViewExtension::Render_RenderThread(FRDGBuilder& Gra
 	Composite->Grading = float(P.Grading);
 	Composite->Grain = float(P.Grain);
 	Composite->GrainSeed = GFrameNumberRenderThread;
+	const FBlackHoleBeam Beam = P.bTelescopeView
+		? AddBlackHoleBeamPasses(GraphBuilder, ShaderMap, TraceTexture,
+			float(P.BeamWidth) / FVector3f(Frame.CameraPosition).Length() / Trace->PixelAngle)
+		: FBlackHoleBeam{ GSystemTextures.GetBlackDummy(GraphBuilder), GSystemTextures.GetBlackDummy(GraphBuilder) };
+	Composite->bTelescopeView = P.bTelescopeView;
+	Composite->BeamTexture = Beam.Image;
+	Composite->BeamPeak = Beam.Peak;
+	Composite->BeamSampler = TStaticSamplerState<SF_Bilinear, AM_Clamp, AM_Clamp>::GetRHI();
+	Composite->BeamUvScale = Beam.UvScale;
 	Composite->RenderTargets[0] = Output.GetRenderTargetBinding();
 	FPixelShaderUtils::AddFullscreenPass(GraphBuilder, ShaderMap, RDG_EVENT_NAME("Composite"),
 		TShaderMapRef<FBlackHoleCompositePS>(ShaderMap), Composite, Output.ViewRect);

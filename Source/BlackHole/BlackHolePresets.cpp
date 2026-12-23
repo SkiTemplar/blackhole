@@ -2,6 +2,21 @@
 
 namespace
 {
+	/**
+	 * Densidad, temperatura y campo elegidos para dar el flujo y el anillo que midió el EHT (ver GasModelTests).
+	 * Haz de 20 microsegundos de arco (EHT), en M a la distancia de cada objeto.
+	 */
+	void SetThickGas(FBlackHolePreset& P, double Density, double Temperature, double Beta, double BeamWidth)
+	{
+		P.Params.bThickGas = true;
+		P.Params.GasDensity = Density;
+		P.Params.GasTemperature = Temperature;
+		P.Params.GasBeta = Beta;
+		P.Params.BeamWidth = BeamWidth;
+		P.Params.DiskOuterRadius = 40.0;
+		P.Distance = 50.0;
+	}
+
 	FBlackHolePreset MakeInitial()
 	{
 		FBlackHolePreset P;
@@ -17,11 +32,12 @@ namespace
 		FBlackHolePreset P;
 		P.Id = TEXT("m87");
 		P.Name = TEXT("M87*");
-		P.Note = TEXT("Masa e inclinación medidas; espín supuesto. Su gas real es grueso y translúcido, no un disco fino.");
+		P.Note = TEXT("Masa e inclinación medidas; espín y reparto del gas supuestos. Se ve en ondas de radio, con color falso.");
 		P.Params.Spin = 0.9;
 		P.Params.MassSolar = 6.5e9;
 		P.Params.EddingtonRatio = 4.0e-6;
 		P.Inclination = 17.0;
+		SetThickGas(P, 5.0e3, 7.0e11, 0.1, 5.2);
 		return P;
 	}
 
@@ -31,11 +47,12 @@ namespace
 		FBlackHolePreset P;
 		P.Id = TEXT("sgra");
 		P.Name = TEXT("Sgr A*");
-		P.Note = TEXT("Masa medida; espín e inclinación de los modelos del EHT. Su gas real es grueso y translúcido, no un disco fino.");
+		P.Note = TEXT("Masa medida; espín e inclinación de los modelos del EHT y reparto del gas supuesto. En ondas de radio, con color falso.");
 		P.Params.Spin = 0.94;
 		P.Params.MassSolar = 4.3e6;
 		P.Params.EddingtonRatio = 1.0e-8;
 		P.Inclination = 30.0;
+		SetThickGas(P, 1.37e7, 1.7e11, 10.0, 3.9);
 		return P;
 	}
 

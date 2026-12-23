@@ -211,6 +211,18 @@ TSharedRef<SWidget> SBlackHolePanel::BuildPhysics() const
 		const FBlackHoleParams P = GetParams();
 		return FormatScientific(Blackbody::LuminanceInSuns(Kerr::PeakDiskTemperature(P.Spin, P.MassSolar, P.EddingtonRatio)));
 	}));
+	AddToggle(Box, TEXT("Gas grueso y translúcido, visto en radio"), &FBlackHoleParams::bThickGas);
+	const TSharedRef<SVerticalBox> Gas = SNew(SVerticalBox);
+	Gas->SetVisibility(TAttribute<EVisibility>::CreateLambda(
+		[this] { return GetParams().bThickGas ? EVisibility::SelfHitTestInvisible : EVisibility::Collapsed; }));
+	Box->AddSlot().AutoHeight()[Gas];
+	AddParam(Gas, TEXT("Densidad del gas (electrones/cm³)"), { FBlackHoleParams::MinGasDensity, FBlackHoleParams::MaxGasDensity, true },
+		&FBlackHoleParams::GasDensity, &FormatScientific);
+	AddParam(Gas, TEXT("Temperatura del gas (K)"), { FBlackHoleParams::MinGasTemperature, FBlackHoleParams::MaxGasTemperature, true },
+		&FBlackHoleParams::GasTemperature, &FormatScientific);
+	AddParam(Gas, TEXT("Grosor del gas"), { 0.1, 1.5 }, &FBlackHoleParams::GasThickness, Decimals(2));
+	AddToggle(Gas, TEXT("Como lo vería el EHT"), &FBlackHoleParams::bTelescopeView);
+	AddParam(Gas, TEXT("Borrosidad del telescopio"), { 0.5, 15.0, true }, &FBlackHoleParams::BeamWidth, Decimals(1, TEXT(" M")));
 	AddParam(Box, TEXT("Radio exterior del disco"), { 10.0, 100.0, true }, &FBlackHoleParams::DiskOuterRadius, Decimals(1, TEXT(" M")));
 	AddParam(Box, TEXT("Ritmo del tiempo"), { 0.0, 50.0 }, &FBlackHoleParams::TimeRate, Decimals(1, TEXT(" M/s")));
 	AddToggle(Box, TEXT("Disco de acreción"), &FBlackHoleParams::bShowDisk);

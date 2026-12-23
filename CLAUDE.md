@@ -21,6 +21,7 @@ en `README.md`; mantener esa separación al añadir efectos.
 
 - Unidades G = c = M = 1; 1 M = 100 unidades de Unreal; eje de giro en +Z; se invierte Y (Unreal es levógiro).
 - El rayo se traza hacia atrás como fotón futuro en el Kerr de espín opuesto (`TraceSpin = -Spin`).
+- `Shaders/BlackHoleGas.ush` y `GasModel.cpp` también son réplicas; tras tocarlos, `Tools/test.ps1 -Filter BlackHole.Gas`.
 - `Shaders/KerrGeodesic.ush` y `KerrGeodesic.cpp` llevan las mismas ecuaciones: cambiar ambos.
 - Tras tocar el trazador: tests y `Tools/validar_sombra.py` con a = 0, 0,9 y -0,998 (receta en `README.md`).
 
