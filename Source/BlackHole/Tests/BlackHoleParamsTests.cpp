@@ -1,4 +1,5 @@
 #include "../BlackHoleLook.h"
+#include "Blackbody.h"
 #include "BlackHoleParams.h"
 #include "Engine/Scene.h"
 #include "Misc/AutomationTest.h"
@@ -71,5 +72,26 @@ bool FLookSettingsTest::RunTest(const FString& Parameters)
 	ApplyBlackHoleLook(Settings, Params.Effective(), false);
 	TestTrue(TEXT("El modo científico usa exposición fija"), Settings.AutoExposureMethod == AEM_Manual);
 	TestEqual(TEXT("y sin resplandor"), Settings.BloomIntensity, 0.0f);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRealBrightnessTest, "BlackHole.Acabado.BrilloReal", LookTestFlags)
+bool FRealBrightnessTest::RunTest(const FString& Parameters)
+{
+	FBlackHoleParams Params;
+	Params.bRealBrightness = true;
+	TestFalse(TEXT("El brillo real fija la exposición"), Params.Effective().bAutoExposure);
+	TestTrue(TEXT("sin perder la elección"), Params.bAutoExposure);
+
+	TestEqual(TEXT("El Sol brilla como el Sol"), Blackbody::LuminanceInSuns(Blackbody::SunTemperature), 1.0, 1e-6);
+	// Integral de Planck con la curva fotópica, calculada aparte.
+	TestEqual(TEXT("Disco inicial, 7640 K"), Blackbody::LuminanceInSuns(7640.0), 3.07, 0.05);
+	TestTrue(TEXT("764 K apenas se ve"), Blackbody::LuminanceInSuns(764.0) < 1.0e-11);
+
+	TestEqual(TEXT("Disco opaco de partida"), FBlackHoleParams().DiskOpacity(), 1.0);
+	Params.EddingtonRatio = FBlackHoleParams::MinEddingtonRatio;
+	TestEqual(TEXT("Sin gas, transparente"), Params.DiskOpacity(), 0.0);
+	Params.bScientific = true;
+	TestEqual(TEXT("El modo científico mantiene el disco opaco"), Params.DiskOpacity(), 1.0);
 	return true;
 }

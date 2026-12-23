@@ -19,7 +19,7 @@ using namespace BlackHolePanelWidgets;
 namespace
 {
 	constexpr float PanelWidth = 340.0f;
-	constexpr int32 PresetsInFirstRow = 3;
+	constexpr int32 PresetsInFirstRow = 4;
 
 	FString FormatScientific(double Value)
 	{
@@ -205,7 +205,7 @@ TSharedRef<SWidget> SBlackHolePanel::BuildPhysics() const
 	const TSharedRef<SVerticalBox> Box = SNew(SVerticalBox);
 	AddParam(Box, TEXT("Espín a/M (< 0: disco retrógrado)"), { -Kerr::MaxSpin, Kerr::MaxSpin }, &FBlackHoleParams::Spin, Decimals(3));
 	AddParam(Box, TEXT("Masa (masas solares)"), { 1.0, 1.0e11, true }, &FBlackHoleParams::MassSolar, &FormatScientific);
-	AddParam(Box, TEXT("Luminosidad (L / L Eddington)"), { 1.0e-8, 1.0, true }, &FBlackHoleParams::EddingtonRatio, &FormatScientific);
+	AddParam(Box, TEXT("Cuánto traga (L / L Eddington)"), { FBlackHoleParams::MinEddingtonRatio, 1.0, true }, &FBlackHoleParams::EddingtonRatio, &FormatScientific);
 	AddParam(Box, TEXT("Radio exterior del disco"), { 10.0, 100.0, true }, &FBlackHoleParams::DiskOuterRadius, Decimals(1, TEXT(" M")));
 	AddParam(Box, TEXT("Ritmo del tiempo"), { 0.0, 50.0 }, &FBlackHoleParams::TimeRate, Decimals(1, TEXT(" M/s")));
 	AddToggle(Box, TEXT("Disco de acreción"), &FBlackHoleParams::bShowDisk);
@@ -234,6 +234,13 @@ TSharedRef<SWidget> SBlackHolePanel::BuildCamera() const
 		&ABlackHoleOrbitPawn::GetFieldOfView, &ABlackHoleOrbitPawn::SetFieldOfView, Decimals(0, TEXT("°")));
 	AddParam(Box, TEXT("Exposición"), { -10.0, 10.0 }, &FBlackHoleParams::ExposureEV,
 		[](double V) { return FString::Printf(TEXT("%+.1f EV"), V); });
+	AddToggle(Box, TEXT("Brillo real: exposición fija"), &FBlackHoleParams::bRealBrightness);
+	const TSharedRef<SVerticalBox> Filter = SNew(SVerticalBox);
+	Filter->SetVisibility(TAttribute<EVisibility>::CreateLambda(
+		[this] { return GetParams().bRealBrightness ? EVisibility::SelfHitTestInvisible : EVisibility::Collapsed; }));
+	Box->AddSlot().AutoHeight()[Filter];
+	AddParam(Filter, TEXT("Filtro de luz (10 = para mirar al Sol)"), { 0.0, FBlackHoleParams::MaxFilterDecades },
+		&FBlackHoleParams::FilterDecades, [](double V) { return FString::Printf(TEXT("÷ 10^%.1f"), V); });
 	return Box;
 }
 
@@ -320,6 +327,11 @@ TSharedRef<SWidget> SBlackHolePanel::BuildReadouts() const
 		const FBlackHoleParams P = GetParams();
 		const double Peak = Kerr::PeakDiskTemperature(P.Spin, P.MassSolar, P.EddingtonRatio);
 		return FString::Printf(TEXT("%.0f K%s"), Peak, Peak < Blackbody::MinVisibleTemperature ? TEXT(" (infrarrojo)") : TEXT(""));
+	});
+	Add(TEXT("Brillo del disco (veces el Sol)"), [this]
+	{
+		const FBlackHoleParams P = GetParams();
+		return FormatScientific(Blackbody::LuminanceInSuns(Kerr::PeakDiskTemperature(P.Spin, P.MassSolar, P.EddingtonRatio)));
 	});
 	return Box;
 }

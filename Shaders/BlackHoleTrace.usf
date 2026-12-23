@@ -23,6 +23,8 @@ float DiskDetail;
 float PixelAngle;
 float ReferenceLogLuminance;
 float ExposureScale;
+float SkyScale;
+float DiskOpacity;
 float HistoryWeight;
 uint bShowDisk;
 uint bFrequencyShift;
@@ -136,7 +138,7 @@ float4 ShadeDisk(float3 X, float3 Q, float TravelTime, float LocalEnergy)
 	// I_nu / nu^3 es invariante: un cuerpo negro a T se observa como otro a g T.
 	const float Shift = bFrequencyShift ? LocalEnergy / EmittedEnergy : 1.0f;
 	const float Limb = bLimbDarkening ? (1.0f + 2.06f * Mu) / (1.0f + 2.06f * 2.0f / 3.0f) : 1.0f;
-	const float Coverage = 1.0f - smoothstep(0.88f, 1.0f, Edge);
+	const float Coverage = DiskOpacity * (1.0f - smoothstep(0.88f, 1.0f, Edge));
 	return float4(BlackbodyRadiance(Shift * Temperature, ReferenceLogLuminance) * Limb, 1.0f) * Coverage;
 }
 
@@ -257,7 +259,7 @@ float3 TracePixel(float2 Ndc)
 				return 1.0f;
 			}
 			return bShowSky
-				? Color + Transmittance * SkyGain * ShadeSky(normalize(D.DX), bFrequencyShift ? LocalEnergy : 1.0f)
+				? Color + Transmittance * SkyGain * SkyScale * ShadeSky(normalize(D.DX), bFrequencyShift ? LocalEnergy : 1.0f)
 				: Color;
 		}
 	}

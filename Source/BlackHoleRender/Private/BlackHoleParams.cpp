@@ -7,12 +7,13 @@ FBlackHoleParams FBlackHoleParams::Sanitized() const
 	FBlackHoleParams Result = *this;
 	Result.Spin = FMath::Clamp(Spin, -Kerr::MaxSpin, Kerr::MaxSpin);
 	Result.MassSolar = FMath::Clamp(MassSolar, 1.0, 1.0e11);
-	Result.EddingtonRatio = FMath::Clamp(EddingtonRatio, 1.0e-8, 1.0);
+	Result.EddingtonRatio = FMath::Clamp(EddingtonRatio, MinEddingtonRatio, 1.0);
 	Result.DiskOuterRadius = FMath::Clamp(DiskOuterRadius, 10.0, 100.0);
 	Result.TimeRate = FMath::Clamp(TimeRate, 0.0, 50.0);
 	Result.Turbulence = FMath::Clamp(Turbulence, 0.0, 1.0);
 	Result.DiskDetail = FMath::Clamp(DiskDetail, 0.0, 1.0);
 	Result.ExposureEV = FMath::Clamp(ExposureEV, -10.0, 10.0);
+	Result.FilterDecades = FMath::Clamp(FilterDecades, 0.0, MaxFilterDecades);
 	Result.BloomStrength = FMath::Clamp(BloomStrength, 0.0, 3.0);
 	Result.Grading = FMath::Clamp(Grading, 0.0, 1.0);
 	Result.Grain = FMath::Clamp(Grain, 0.0, 1.0);
@@ -24,6 +25,10 @@ FBlackHoleParams FBlackHoleParams::Sanitized() const
 FBlackHoleParams FBlackHoleParams::Effective() const
 {
 	FBlackHoleParams Result = *this;
+	if (bRealBrightness)
+	{
+		Result.bAutoExposure = false;
+	}
 	if (bScientific || bSilhouette)
 	{
 		Result.Turbulence = 0.0;
@@ -34,6 +39,14 @@ FBlackHoleParams FBlackHoleParams::Effective() const
 		Result.Grain = 0.0;
 	}
 	return Result;
+}
+
+double FBlackHoleParams::DiskOpacity() const
+{
+	constexpr double OpaqueRatio = 1.0e-8;
+	return bScientific || bSilhouette
+		? 1.0
+		: FMath::SmoothStep(FMath::LogX(10.0, MinEddingtonRatio), FMath::LogX(10.0, OpaqueRatio), FMath::LogX(10.0, EddingtonRatio));
 }
 
 FBlackHoleParams FBlackHoleParams::TraceKey() const

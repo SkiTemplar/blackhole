@@ -23,6 +23,6 @@ namespace BlackHolePresets
 	/** nullptr si no existe. */
 	BLACKHOLE_API const FBlackHolePreset* Find(const FString& Id);
 
-	/** Parámetros resultantes: conserva la precisión del trazado y el modo científico, salvo en el de cine. */
+	/** Parámetros resultantes: conserva la precisión del trazado, el brillo real y el modo científico, salvo en el de cine. */
 	BLACKHOLE_API FBlackHoleParams Apply(const FBlackHoleParams& Current, const FBlackHolePreset& Preset);
 }

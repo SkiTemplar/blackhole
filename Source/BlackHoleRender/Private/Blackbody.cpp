@@ -56,6 +56,11 @@ namespace Blackbody
 		return FVector4f(float(Rgb.X), float(Rgb.Y), float(Rgb.Z), float(LogLuminance));
 	}
 
+	double LuminanceInSuns(double Temperature)
+	{
+		return FMath::Exp(double(Evaluate(Temperature).W) - double(Evaluate(SunTemperature).W));
+	}
+
 	const TArray<FVector4f>& GetTable()
 	{
 		static const TArray<FVector4f> Table = []

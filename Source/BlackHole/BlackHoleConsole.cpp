@@ -30,6 +30,8 @@ namespace
 			{ TEXT("shift"), [](FBlackHoleParams& P, double V) { P.bFrequencyShift = V != 0.0; } },
 			{ TEXT("limb"), [](FBlackHoleParams& P, double V) { P.bLimbDarkening = V != 0.0; } },
 			{ TEXT("sky"), [](FBlackHoleParams& P, double V) { P.bShowSky = V != 0.0; } },
+			{ TEXT("real"), [](FBlackHoleParams& P, double V) { P.bRealBrightness = V != 0.0; } },
+			{ TEXT("filter"), [](FBlackHoleParams& P, double V) { P.FilterDecades = V; } },
 			{ TEXT("scientific"), [](FBlackHoleParams& P, double V) { P.bScientific = V != 0.0; } },
 			{ TEXT("autoexposure"), [](FBlackHoleParams& P, double V) { P.bAutoExposure = V != 0.0; } },
 			{ TEXT("bloom"), [](FBlackHoleParams& P, double V) { P.BloomStrength = V; } },

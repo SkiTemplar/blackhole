@@ -19,6 +19,7 @@ namespace
 {
 	constexpr int32 DiskTableSize = 512;
 	constexpr double BaseExposure = 0.3; // Deja margen para el lado que se acerca, más brillante.
+	constexpr double SunFilterDecades = 10.0; // Filtro con el que la superficie del Sol se pinta como 1.
 	constexpr double TurbulenceCycle = 4480.0; // 64 periodos de 70 M: ver DiskTurbulence en el shader.
 	constexpr uint32 MaxStillSamples = 1024;
 	constexpr uint32 MaxAnimatedSamples = 5; // Media móvil corta para no emborronar el giro.
@@ -51,6 +52,8 @@ namespace
 			SHADER_PARAMETER(float, PixelAngle)
 			SHADER_PARAMETER(float, ReferenceLogLuminance)
 			SHADER_PARAMETER(float, ExposureScale)
+			SHADER_PARAMETER(float, SkyScale)
+			SHADER_PARAMETER(float, DiskOpacity)
 			SHADER_PARAMETER(float, HistoryWeight)
 			SHADER_PARAMETER(uint32, bShowDisk)
 			SHADER_PARAMETER(uint32, bFrequencyShift)
@@ -114,6 +117,19 @@ namespace
 		return Table;
 	}
 
+	/** Logaritmo de la luminancia que se pinta como 1. */
+	float ReferenceLuminance(const FBlackHoleParams& P)
+	{
+		if (P.bRealBrightness)
+		{
+			return float(Blackbody::Evaluate(Blackbody::SunTemperature).W
+				+ (P.FilterDecades - SunFilterDecades) * FMath::Loge(10.0));
+		}
+		return Blackbody::Evaluate(FMath::Max(
+			Blackbody::MinVisibleTemperature,
+			Kerr::PeakPolarTemperature(P.Spin, P.MassSolar, P.EddingtonRatio))).W;
+	}
+
 	FVector2f SampleJitter(uint32 Index)
 	{
 		const uint32 Wrapped = Index % MaxStillSamples;
@@ -172,9 +188,7 @@ void FBlackHoleViewExtension::SetupView(FSceneViewFamily& InViewFamily, FSceneVi
 		NewFrame.TanHalfFov = FVector2f(float(1.0 / Projection.M[0][0]), float(1.0 / Projection.M[1][1]));
 		NewFrame.CameraPosition = FVector3f(Tetrad.Position);
 		NewFrame.EscapeRadius = float(FMath::Max(1000.0, 4.0 * Position.Length()));
-		NewFrame.ReferenceLogLuminance = Blackbody::Evaluate(FMath::Max(
-			Blackbody::MinVisibleTemperature,
-			Kerr::PeakPolarTemperature(Params.Spin, Params.MassSolar, Params.EddingtonRatio))).W;
+		NewFrame.ReferenceLogLuminance = ReferenceLuminance(Params);
 	}
 
 	LastParams = Params;
@@ -269,6 +283,9 @@ FScreenPassTexture FBlackHoleViewExtension::Render_RenderThread(FRDGBuilder& Gra
 	Trace->PixelAngle = 2.0f * Frame.TanHalfFov.X / float(Size.X);
 	Trace->ReferenceLogLuminance = Frame.ReferenceLogLuminance;
 	Trace->ExposureScale = float(BaseExposure);
+	// El filtro del brillo real también oscurece las estrellas.
+	Trace->SkyScale = P.bRealBrightness ? float(FMath::Pow(10.0, -P.FilterDecades)) : 1.0f;
+	Trace->DiskOpacity = float(P.DiskOpacity());
 	Trace->HistoryWeight = float(PreviousSamples) / float(PreviousSamples + 1);
 	Trace->bShowDisk = P.bShowDisk;
 	Trace->bFrequencyShift = P.bFrequencyShift;

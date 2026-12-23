@@ -7,7 +7,7 @@ struct FBlackHoleParams
 {
 	double Spin = 0.9;
 	double MassSolar = 6.5e9;       // Del orden de M87*.
-	double EddingtonRatio = 1.0e-4;
+	double EddingtonRatio = 1.0e-4; // Cuánto gas traga: luminosidad entre la de Eddington.
 	double DiskOuterRadius = 18.0;
 	double TimeRate = 4.0;          // Unidades de G M / c^3 por segundo real.
 	double Turbulence = 0.35;       // Modulación ilustrativa de la temperatura; 0 = disco analítico.
@@ -19,12 +19,17 @@ struct FBlackHoleParams
 	bool bFrequencyShift = true;    // Doppler y desplazamiento gravitatorio.
 	bool bLimbDarkening = true;     // Atmósfera dominada por dispersión de electrones.
 	bool bShowSky = true;
+	bool bRealBrightness = false;   // Exposición fija: el brillo del disco es el absoluto.
+	double FilterDecades = 10.0;    // Filtro del brillo real, en potencias de diez; 0 = ojo adaptado a la oscuridad.
 	bool bScientific = false;       // Apaga todo lo ilustrativo sin perder los valores elegidos.
 	bool bAutoExposure = true;
 	double BloomStrength = 1.2;
 	double Grading = 0.8;           // Gradación de color y viñeta; 0 = sin tocar.
 	double Grain = 0.15;
 	bool bSilhouette = false;       // Blanco = el rayo escapa; negro = cae. Para validar la sombra.
+
+	static constexpr double MinEddingtonRatio = 1.0e-10;
+	static constexpr double MaxFilterDecades = 13.0;
 
 	bool operator==(const FBlackHoleParams&) const = default;
 
@@ -33,6 +38,9 @@ struct FBlackHoleParams
 
 	/** Copia que hay que pintar: el modo científico y la silueta anulan lo ilustrativo. */
 	BLACKHOLERENDER_API FBlackHoleParams Effective() const;
+
+	/** Opacidad ilustrativa del disco: se vuelve transparente cuando apenas queda gas. */
+	BLACKHOLERENDER_API double DiskOpacity() const;
 
 	/** Copia sin lo que se aplica después del trazado: si no cambia, la acumulación sigue siendo válida. */
 	BLACKHOLERENDER_API FBlackHoleParams TraceKey() const;

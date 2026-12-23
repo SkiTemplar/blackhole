@@ -39,6 +39,18 @@ namespace
 		return P;
 	}
 
+	FBlackHolePreset MakeQuiet()
+	{
+		FBlackHolePreset P;
+		P.Id = TEXT("tranquilo");
+		P.Name = TEXT("Tranquilo");
+		P.Note = TEXT("Apenas traga gas: solo se ve la sombra y el cielo deformado.");
+		P.Params.EddingtonRatio = FBlackHoleParams::MinEddingtonRatio;
+		P.Distance = 30.0;
+		P.bCinematic = true; // El disco fino del modo científico sería una lámina negra opaca.
+		return P;
+	}
+
 	FBlackHolePreset MakeSchwarzschild()
 	{
 		FBlackHolePreset P;
@@ -81,7 +93,7 @@ namespace BlackHolePresets
 	const TArray<FBlackHolePreset>& All()
 	{
 		static const TArray<FBlackHolePreset> Presets = {
-			MakeInitial(), MakeM87(), MakeSgrA(), MakeSchwarzschild(), MakeCinema() };
+			MakeInitial(), MakeM87(), MakeSgrA(), MakeQuiet(), MakeSchwarzschild(), MakeCinema() };
 		return Presets;
 	}
 
@@ -95,6 +107,9 @@ namespace BlackHolePresets
 		FBlackHoleParams Result = Preset.Params;
 		Result.StepScale = Current.StepScale;
 		Result.MaxSteps = Current.MaxSteps;
+		// Con el brillo real puesto, cambiar de preajuste sirve para comparar.
+		Result.bRealBrightness = Current.bRealBrightness;
+		Result.FilterDecades = Current.FilterDecades;
 		Result.bScientific = Current.bScientific && !Preset.bCinematic;
 		return Result.Sanitized();
 	}

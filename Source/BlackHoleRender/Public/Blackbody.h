@@ -17,6 +17,11 @@ namespace Blackbody
 	 */
 	BLACKHOLERENDER_API FVector4f Evaluate(double TemperatureKelvin);
 
+	inline constexpr double SunTemperature = 5772.0;
+
+	/** Luminancia visible de un cuerpo negro respecto a la de la superficie del Sol. */
+	BLACKHOLERENDER_API double LuminanceInSuns(double TemperatureKelvin);
+
 	/** Tabla uniforme en el logaritmo de la temperatura, para el shader. */
 	BLACKHOLERENDER_API const TArray<FVector4f>& GetTable();
 }
