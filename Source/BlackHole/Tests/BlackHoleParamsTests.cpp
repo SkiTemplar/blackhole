@@ -77,6 +77,24 @@ bool FLookSettingsTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFilmParamsTest, "BlackHole.Acabado.Toma", LookTestFlags)
+bool FFilmParamsTest::RunTest(const FString& Parameters)
+{
+	// La exposición automática depende de los fotogramas anteriores: dos tomas iguales saldrían distintas.
+	FBlackHoleParams Params;
+	Params.ExposureEV = 1.5;
+	TestTrue(TEXT("Fuera de la toma es automática"), Params.Effective().bAutoExposure);
+	FPostProcessSettings Settings;
+	ApplyBlackHoleLook(Settings, Params.ForFilm(), false);
+	TestTrue(TEXT("Exposición fija"), Settings.AutoExposureMethod == AEM_Manual);
+	TestEqual(TEXT("La exposición manual se conserva"), Settings.AutoExposureBias, 1.5f);
+	TestEqual(TEXT("El tiempo se detiene en cada fotograma"), Params.ForFilm().TimeRate, 0.0);
+	TestEqual(TEXT("El acabado se conserva"), Params.ForFilm().BloomStrength, Params.BloomStrength);
+	Params.bScientific = true;
+	TestEqual(TEXT("El modo científico también vale"), Params.ForFilm().BloomStrength, 0.0);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRealBrightnessTest, "BlackHole.Acabado.BrilloReal", LookTestFlags)
 bool FRealBrightnessTest::RunTest(const FString& Parameters)
 {

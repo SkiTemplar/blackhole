@@ -40,7 +40,7 @@ void ABlackHoleOrbitPawn::Tick(float DeltaTime)
 	Super::Tick(DeltaTime);
 	HandleMouse();
 	ApplyBlackHoleLook(Camera->PostProcessSettings,
-		GetWorld()->GetSubsystem<UBlackHoleSubsystem>()->GetParams().Effective(), IsDiagramMode());
+		GetWorld()->GetSubsystem<UBlackHoleSubsystem>()->GetVisibleParams(), IsDiagramMode());
 }
 
 double ABlackHoleOrbitPawn::GetFieldOfView() const

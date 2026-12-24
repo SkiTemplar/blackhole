@@ -9,7 +9,7 @@ namespace
 {
 	/** Margen para que la captura termine de escribirse antes de cerrar. */
 	constexpr int32 QuitDelayFrames = 30;
-	/** Fotogramas previos a una toma: cargan el cielo y asientan la exposición automática. */
+	/** Fotogramas previos a una toma: dan tiempo a cargar el cielo. */
 	constexpr int32 FilmWarmUpFrames = 120;
 }
 
@@ -44,12 +44,8 @@ void UBlackHoleSubsystem::Tick(float DeltaTime)
 	}
 	if (ViewExtension)
 	{
-		FBlackHoleParams Visible = Params.Effective();
-		if (FilmState)
-		{
-			Visible.TimeRate = 0.0; // Con el tiempo detenido, el fotograma acumula todas sus muestras.
-		}
-		ViewExtension->SetState(Visible, SimulationTime, Diagram);
+		ViewExtension->SetState(GetVisibleParams(), SimulationTime, Diagram);
+		ViewExtension->SetGrainSeed(FilmState ? TOptional<uint32>(FilmState->Frame) : TOptional<uint32>());
 	}
 	TickCapture();
 }
@@ -76,7 +72,8 @@ void UBlackHoleSubsystem::RequestCapture(const FString& Path, int32 NumFrames, b
 
 void UBlackHoleSubsystem::StartFilm(const FBlackHoleFilm& InFilm, TFunction<void(double)> ApplyFrame)
 {
-	FilmState = FFilmState{ InFilm, MoveTemp(ApplyFrame), SimulationTime, 0, -FilmWarmUpFrames };
+	SimulationTime = 0.0; // Dos tomas iguales no pueden depender de cuándo se pidieron.
+	FilmState = FFilmState{ InFilm, MoveTemp(ApplyFrame), 0, -FilmWarmUpFrames };
 	FilmState->ApplyFrame(0.0);
 }
 
@@ -102,7 +99,7 @@ void UBlackHoleSubsystem::TickFilm()
 	if (State.Sample == 0)
 	{
 		State.ApplyFrame(Film.AlphaAt(State.Frame));
-		SimulationTime = State.StartTime + State.Frame * Params.TimeRate / Film.FramesPerSecond;
+		SimulationTime = State.Frame * Params.TimeRate / Film.FramesPerSecond;
 		if (ViewExtension)
 		{
 			ViewExtension->ResetAccumulation();

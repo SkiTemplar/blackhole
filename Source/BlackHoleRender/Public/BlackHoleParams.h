@@ -53,6 +53,12 @@ struct FBlackHoleParams
 	/** Copia que hay que pintar: el modo científico y la silueta anulan lo ilustrativo. */
 	BLACKHOLERENDER_API FBlackHoleParams Effective() const;
 
+	/**
+	 * Como Effective(), durante una toma: el tiempo se detiene en cada fotograma y la exposición es fija,
+	 * porque la automática depende de los fotogramas anteriores y dos tomas iguales saldrían distintas.
+	 */
+	BLACKHOLERENDER_API FBlackHoleParams ForFilm() const;
+
 	/** Opacidad ilustrativa del disco: se vuelve transparente cuando apenas queda gas. */
 	BLACKHOLERENDER_API double DiskOpacity() const;
 

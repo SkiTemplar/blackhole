@@ -26,6 +26,7 @@ struct FBlackHoleFrame
 	TSharedPtr<const TArray<float>, ESPMode::ThreadSafe> DiskTemperatures;
 	TSharedPtr<const FSkyData, ESPMode::ThreadSafe> SkyData; // Solo hasta que se sube a la GPU.
 	FBlackHoleDiagramPtr Diagram; // Si existe, se pinta en lugar del trazado.
+	TOptional<uint32> GrainSeed;
 	bool bValid = false;
 	bool bResetHistory = true;
 };
@@ -43,11 +44,14 @@ public:
 
 	FBlackHoleViewExtension(const FAutoRegister& AutoRegister, UWorld* InWorld);
 
-	/** Llamar desde el hilo de juego. Si InDiagram no es nulo, se pinta esa vista en lugar del trazado. */
 	/** Descarta las muestras acumuladas: la imagen siguiente empieza de cero. */
 	void ResetAccumulation() { bHasLastFrame = false; }
 
+	/** Llamar desde el hilo de juego. Si InDiagram no es nulo, se pinta esa vista en lugar del trazado. */
 	void SetState(const FBlackHoleParams& InParams, double InSimulationTime, FBlackHoleDiagramPtr InDiagram);
+
+	/** Semilla fija para el grano; sin valor, cambia en cada fotograma. */
+	void SetGrainSeed(TOptional<uint32> InSeed) { GrainSeed = InSeed; }
 
 	/** Muestras por píxel acumuladas en el último fotograma. */
 	int32 GetAccumulatedSamples() const { return AccumulatedSamples.load(std::memory_order_relaxed); }
@@ -64,6 +68,7 @@ private:
 	// Hilo de juego.
 	FBlackHoleParams Params;
 	double SimulationTime = 0.0;
+	TOptional<uint32> GrainSeed;
 	FMatrix LastViewProjection = FMatrix::Identity;
 	FBlackHoleParams LastParams;
 	TSharedPtr<const TArray<float>, ESPMode::ThreadSafe> DiskTemperatures;

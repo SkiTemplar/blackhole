@@ -63,7 +63,8 @@ los del cielo. Está en coordenadas cartesianas de Kerr-Schild, donde el horizon
 Consola: `bh.Preset m87` (`inicial`, `m87`, `sgra`, `tranquilo`, `schwarzschild`, `cuasar`, `cine`), `bh.Set spin=0.9 distance=40 inclination=80`, `bh.Set geodesics=1 roll=90 rays=41` y `bh.Capture <fichero.png> [fotogramas] [ui] [quit]`.
 
 `bh.Film <carpeta> <fotogramas> <muestras> distance=62:46 azimuth=0:40 [quit]` graba una toma a 30 fps en PNG numerados: cada
-fotograma acumula sus muestras con el tiempo detenido, así que el resultado no depende de la velocidad del equipo. `Tools/rodar.ps1` graba una lista de tomas sin abrir ventanas.
+fotograma acumula sus muestras con el tiempo detenido, el reloj empieza en cero y la exposición es fija (se ajusta con `exposure`),
+así que dos tomas iguales salen idénticas: `Tools/comparar_tomas.py <carpeta> <carpeta>` lo comprueba. `Tools/rodar.ps1` graba una lista de tomas sin abrir ventanas.
 
 ## Cielo real
 

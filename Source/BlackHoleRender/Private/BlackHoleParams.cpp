@@ -63,6 +63,14 @@ FBlackHoleParams FBlackHoleParams::Effective() const
 	return Result;
 }
 
+FBlackHoleParams FBlackHoleParams::ForFilm() const
+{
+	FBlackHoleParams Result = Effective();
+	Result.TimeRate = 0.0;
+	Result.bAutoExposure = false;
+	return Result;
+}
+
 double FBlackHoleParams::DiskOpacity() const
 {
 	constexpr double OpaqueRatio = 1.0e-8;

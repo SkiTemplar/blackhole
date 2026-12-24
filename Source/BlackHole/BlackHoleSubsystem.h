@@ -23,6 +23,8 @@ public:
 
 	const FBlackHoleParams& GetParams() const { return Params; }
 	void SetParams(const FBlackHoleParams& InParams);
+	/** Lo que hay que pintar en este momento, también durante una toma. */
+	FBlackHoleParams GetVisibleParams() const { return FilmState ? Params.ForFilm() : Params.Effective(); }
 
 	/** Sustituye el trazado por la vista de geodésicas; nullptr vuelve al trazado. */
 	void SetDiagram(FBlackHoleDiagramPtr InDiagram) { Diagram = MoveTemp(InDiagram); }
@@ -56,9 +58,8 @@ private:
 	{
 		FBlackHoleFilm Film;
 		TFunction<void(double)> ApplyFrame;
-		double StartTime = 0.0;
 		int32 Frame = 0;
-		int32 Sample = 0; // Negativo mientras se estabiliza la exposición.
+		int32 Sample = 0; // Negativo mientras carga el cielo.
 	};
 
 	FBlackHoleParams Params;

@@ -220,6 +220,7 @@ void FBlackHoleViewExtension::SetupView(FSceneViewFamily& InViewFamily, FSceneVi
 	NewFrame.Params = Params;
 	NewFrame.DiskTemperatures = DiskTemperatures;
 	NewFrame.SimulationTime = float(FMath::Fmod(SimulationTime, TurbulenceCycle) + TurbulenceCycle);
+	NewFrame.GrainSeed = GrainSeed;
 	NewFrame.Diagram = Diagram;
 	NewFrame.bValid = !Diagram && Position.Length() >= MinCameraRadius;
 	NewFrame.bResetHistory = !bHasLastFrame || bTraceChanged || !ViewProjection.Equals(LastViewProjection, 1e-6);
@@ -446,7 +447,7 @@ FScreenPassTexture FBlackHoleViewExtension::Render_RenderThread(FRDGBuilder& Gra
 	Composite->OutputSize = FVector2f(Size);
 	Composite->Grading = float(P.Grading);
 	Composite->Grain = float(P.Grain);
-	Composite->GrainSeed = GFrameNumberRenderThread;
+	Composite->GrainSeed = Frame.GrainSeed.Get(GFrameNumberRenderThread);
 	const FBlackHoleBeam Beam = P.bTelescopeView
 		? AddBlackHoleBeamPasses(GraphBuilder, ShaderMap, TraceTexture,
 			float(P.BeamWidth) / FVector3f(Frame.CameraPosition).Length() / Trace->PixelAngle)
