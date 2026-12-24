@@ -5,7 +5,7 @@ Uso: uv run --with pillow --with numpy python Tools/validar_sombra.py <silueta.p
 La captura debe hacerse en el plano ecuatorial (inclination=90) con silhouette=1; con la cámara en
 órbita (motion=1) o en caída (motion=2), además con travel=0. El borde analítico es el del fotón ecuatorial
 crítico visto a esa distancia por un observador con ese movimiento.
-Sale con código 1 si algún borde se desvía más de la tolerancia.
+Sale con código 1 si algún borde se desvía más de la tolerancia o si hay luz dentro de la sombra.
 """
 
 import math
@@ -60,6 +60,13 @@ def edge_tangent(orbit: float, impact: float, spin: float, r: float, velocity: t
     return right / forward
 
 
+def rows_with_gaps(image: np.ndarray) -> int:
+    """Filas en las que la sombra no es un único tramo: hay luz dentro."""
+    dark = np.pad(image < 128, ((0, 0), (1, 1)))
+    starts = (dark[:, 1:] & ~dark[:, :-1]).sum(axis=1)
+    return int((starts > 1).sum())
+
+
 def main() -> int:
     path, spin, distance, fov = sys.argv[1], *map(float, sys.argv[2:5])
     motion = sys.argv[5] if len(sys.argv) > 5 else "quieta"
@@ -94,7 +101,10 @@ def main() -> int:
     if min(map(abs, expected)) >= width / 2:
         print("Ningún borde cae dentro de la imagen: no se ha comprobado nada")
         return 1
-    return int(max(errors) > TOLERANCE_PIXELS)
+    gaps = rows_with_gaps(image)
+    if gaps:
+        print(f"Hay luz dentro de la sombra en {gaps} filas")
+    return int(max(errors) > TOLERANCE_PIXELS or gaps > 0)
 
 
 if __name__ == "__main__":

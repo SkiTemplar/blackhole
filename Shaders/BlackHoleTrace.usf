@@ -16,6 +16,7 @@ int2 OutputSize;
 float HorizonRadius;
 float EscapeRadius;
 float StepScale;
+float ForbiddenRadius; // Por fuera de este radio se vigila el potencial radial; ver IsForbidden.
 float StartStep; // Límite del primer paso; crece como StartStepGrowth en KerrGeodesic.h.
 int MaxSteps;
 float DiskInnerRadius;
@@ -346,6 +347,27 @@ void MarchGas(float3 X, float3 Q, float Lambda, float H, float TravelTime, float
 	Transmittance *= Passed;
 }
 
+/** Constante de Carter del rayo, con E = 1. */
+float CarterConstant(float3 X, float3 Q, float Lambda)
+{
+	const float R = KerrRadius(X, -Spin);
+	const float Cos = X.z / R;
+	const float Sin = sqrt(max(1.0f - Cos * Cos, 1e-6f));
+	const float QTheta = dot(X.xy, Q.xy) * Cos / Sin - R * Sin * Q.z;
+	return QTheta * QTheta + Cos * Cos * (Lambda * Lambda / (Sin * Sin) - Spin * Spin);
+}
+
+/**
+ * Cierto si el potencial radial de Carter prohíbe a ese fotón estar en R. Junto al horizonte, los rayos con energía
+ * casi nula en el infinito tienen momentos enormes: en simple precisión se salen de su trayectoria y parecerían escapar.
+ */
+bool IsForbidden(float R, float Lambda, float Eta)
+{
+	const float P = R * R + Spin * Spin - Spin * Lambda;
+	const float Barrier = (R * R - 2.0f * R + Spin * Spin) * (Eta + (Lambda - Spin) * (Lambda - Spin));
+	return P * P - Barrier < -0.05f * (P * P + abs(Barrier)); // Margen para el redondeo en los puntos de retorno.
+}
+
 float3 TracePixel(float2 Ndc, out float GasIntensity)
 {
 	GasIntensity = 0.0f;
@@ -366,6 +388,7 @@ float3 TracePixel(float2 Ndc, out float GasIntensity)
 	float MaxLength = StartStep;
 	FKerrDerivative D = KerrRhs(X, Q, A);
 	const float Lambda = -(X.x * Q.y - X.y * Q.x); // Se conserva a lo largo del rayo.
+	const float Eta = CarterConstant(X, Q, Lambda);
 
 	for (int Step = 0; Step < MaxSteps; ++Step)
 	{
@@ -381,6 +404,10 @@ float3 TracePixel(float2 Ndc, out float GasIntensity)
 		KerrStep(X, Q, TravelTime, D0, H, A);
 		D = KerrRhs(X, Q, A);
 		const float R = KerrRadius(X, A);
+		if (R > ForbiddenRadius && IsForbidden(R, Lambda, Eta))
+		{
+			return Color;
+		}
 
 		if (JetScale > 0.0f && !bSilhouette && min(abs(X0.z), abs(X.z)) < JetLength
 			&& min(length(X0.xy), length(X.xy)) < 1.8f * JetWidth(JetLength) + length(X - X0))

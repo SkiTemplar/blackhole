@@ -47,6 +47,7 @@ namespace
 			SHADER_PARAMETER(float, EscapeRadius)
 			SHADER_PARAMETER(float, StepScale)
 			SHADER_PARAMETER(float, StartStep)
+			SHADER_PARAMETER(float, ForbiddenRadius)
 			SHADER_PARAMETER(int32, MaxSteps)
 			SHADER_PARAMETER(float, DiskInnerRadius)
 			SHADER_PARAMETER(float, DiskOuterRadius)
@@ -247,6 +248,9 @@ void FBlackHoleViewExtension::SetupView(FSceneViewFamily& InViewFamily, FSceneVi
 		// La cámara quieta nunca está tan cerca del horizonte como para necesitarlo.
 		NewFrame.StartStep = Params.CameraMotion == ECameraMotion::Still
 			? UE_BIG_NUMBER : float(KerrGeodesic::StartStepLength(Position.Length(), Params.Spin));
+		constexpr double NearRadius = 5.0; // Más lejos, ningún rayo tiene energía casi nula en el infinito.
+		NewFrame.ForbiddenRadius = Params.CameraMotion != ECameraMotion::Still && Position.Length() < NearRadius
+			? float(Position.Length()) : UE_BIG_NUMBER;
 		NewFrame.EscapeRadius = float(FMath::Max(1000.0, 4.0 * Position.Length()));
 		NewFrame.ReferenceLogLuminance = ReferenceLuminance(Params);
 		// Los chorros acompañan al brillo del disco: si traga menos, también se apagan.
@@ -378,6 +382,7 @@ FScreenPassTexture FBlackHoleViewExtension::Render_RenderThread(FRDGBuilder& Gra
 	Trace->EscapeRadius = Frame.EscapeRadius;
 	Trace->StepScale = float(P.StepScale);
 	Trace->StartStep = Frame.StartStep;
+	Trace->ForbiddenRadius = Frame.ForbiddenRadius;
 	Trace->MaxSteps = P.MaxSteps;
 	Trace->DiskInnerRadius = float(Kerr::IscoRadius(P.Spin));
 	Trace->DiskOuterRadius = float(P.DiskOuterRadius);

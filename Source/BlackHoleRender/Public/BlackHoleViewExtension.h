@@ -21,6 +21,7 @@ struct FBlackHoleFrame
 	FVector3f CameraPosition;
 	float EscapeRadius = 0.0f;
 	float StartStep = 0.0f;
+	float ForbiddenRadius = 0.0f;
 	float SimulationTime = 0.0f;
 	float JetScale = 0.0f;
 	float ReferenceLogLuminance = 0.0f;
