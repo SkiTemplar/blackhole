@@ -45,6 +45,42 @@ namespace
 		const double FL = G.F * (V.T + G.L.Dot(V.S));
 		return FVector4d(-V.T + FL, V.S.X + FL * G.L.X, V.S.Y + FL * G.L.Y, V.S.Z + FL * G.L.Z);
 	}
+
+	/** Un punto dado en esféricas de Boyer-Lindquist, su imagen en Kerr-Schild y las dos bases. */
+	struct FChart
+	{
+		double R, CosTheta, SinTheta, Delta;
+		FVector3d KerrSchild;
+		FVector3d DR, DTheta, DPhi;           // Base coordenada en Kerr-Schild.
+		FVector3d RHat, ThetaHat, PhiHat;     // Direcciones esféricas de Position.
+	};
+
+	FChart MakeChart(const FVector3d& Position, double A)
+	{
+		const double R = Position.Length();
+		const double CosTheta = FMath::Clamp(Position.Z / R, -1.0 + 1e-12, 1.0 - 1e-12);
+		const double SinTheta = FMath::Sqrt(1.0 - CosTheta * CosTheta);
+		const double Phi = FMath::Atan2(Position.Y, Position.X);
+		const double C = FMath::Cos(Phi);
+		const double S = FMath::Sin(Phi);
+
+		// x + i y = (r + i A) sin(theta) e^{i phi}.
+		return {
+			R, CosTheta, SinTheta, R * R - 2.0 * R + A * A,
+			FVector3d((R * C - A * S) * SinTheta, (R * S + A * C) * SinTheta, R * CosTheta),
+			FVector3d(SinTheta * C, SinTheta * S, CosTheta),
+			FVector3d((R * C - A * S) * CosTheta, (R * S + A * C) * CosTheta, -R * SinTheta),
+			FVector3d(-(R * S + A * C) * SinTheta, (R * C - A * S) * SinTheta, 0.0),
+			FVector3d(SinTheta * C, SinTheta * S, CosTheta),
+			FVector3d(CosTheta * C, CosTheta * S, -SinTheta),
+			FVector3d(-S, C, 0.0)
+		};
+	}
+
+	FVector4d Combine(const FVector4d& X, const FVector4d& Y, const FVector4d& Z, const FVector3d& Weights)
+	{
+		return X * Weights.X + Y * Weights.Y + Z * Weights.Z;
+	}
 }
 
 namespace KerrGeodesic
@@ -104,6 +140,11 @@ namespace KerrGeodesic
 		};
 	}
 
+	double StartStepLength(double R, double Spin)
+	{
+		return (StartStepGrowth - 1.0) * (R - Kerr::HorizonRadius(Spin));
+	}
+
 	double Hamiltonian(const FState& State, double A)
 	{
 		const FKerrSchild G = EvaluateMetric(State.X, A);
@@ -154,10 +195,12 @@ namespace KerrGeodesic
 	EOutcome Trace(FState& State, double A, double StepScale, double EscapeRadius, int32 MaxSteps)
 	{
 		const double Horizon = Kerr::HorizonRadius(A);
+		double MaxLength = StartStepLength(Radius(State.X, A), A);
 		for (int32 I = 0; I < MaxSteps; ++I)
 		{
 			const double PreviousR = Radius(State.X, A);
-			State = Step(State, A, StepScale);
+			State = Step(State, A, FMath::Min(StepScale, MaxLength / PreviousR));
+			MaxLength *= StartStepGrowth;
 			const double R = Radius(State.X, A);
 			if (R < Horizon)
 			{
@@ -174,25 +217,11 @@ namespace KerrGeodesic
 	FTetrad MakeStaticTetrad(const FVector3d& Position, const FVector3d& Forward,
 		const FVector3d& Right, const FVector3d& Up, double A)
 	{
-		const double R = Position.Length();
-		const double CosTheta = FMath::Clamp(Position.Z / R, -1.0 + 1e-12, 1.0 - 1e-12);
-		const double SinTheta = FMath::Sqrt(1.0 - CosTheta * CosTheta);
-		const double Phi = FMath::Atan2(Position.Y, Position.X);
-		const double C = FMath::Cos(Phi);
-		const double S = FMath::Sin(Phi);
-		const double Delta = R * R - 2.0 * R + A * A;
-
-		// Base coordenada en Kerr-Schild: x + i y = (r + i A) sin(theta) e^{i phi}.
-		const FVector3d DR(SinTheta * C, SinTheta * S, CosTheta);
-		const FVector3d DTheta((R * C - A * S) * CosTheta, (R * S + A * C) * CosTheta, -R * SinTheta);
-		const FVector3d DPhi(-(R * S + A * C) * SinTheta, (R * C - A * S) * SinTheta, 0.0);
-
-		const FVector3d RHat = DR;
-		const FVector3d ThetaHat(CosTheta * C, CosTheta * S, -SinTheta);
-		const FVector3d PhiHat(-S, C, 0.0);
+		const FChart Chart = MakeChart(Position, A);
+		const auto& [R, CosTheta, SinTheta, Delta, KerrSchild, DR, DTheta, DPhi, RHat, ThetaHat, PhiHat] = Chart;
 
 		FTetrad Result;
-		Result.Position = FVector3d((R * C - A * S) * SinTheta, (R * S + A * C) * SinTheta, R * CosTheta);
+		Result.Position = KerrSchild;
 		const FKerrSchild G = EvaluateMetric(Result.Position, A);
 		check(G.F < 1.0);
 
@@ -222,6 +251,55 @@ namespace KerrGeodesic
 		Result.Right = Lower(Axes[1], G);
 		Result.Up = Lower(Axes[2], G);
 		return Result;
+	}
+
+	FTetrad MakeZeroMomentumTetrad(const FVector3d& Position, const FVector3d& Forward,
+		const FVector3d& Right, const FVector3d& Up, double A)
+	{
+		const FChart C = MakeChart(Position, A);
+		check(C.Delta > 0.0);
+		const double Rho2 = C.R * C.R + A * A;
+		const double Sigma = C.R * C.R + FMath::Square(A * C.CosTheta);
+		const double Big = Rho2 * Rho2 - FMath::Square(A * C.SinTheta) * C.Delta;
+		const double Lapse = FMath::Sqrt(C.Delta * Sigma / Big);
+
+		// dt_KS = dt_BL + (2 r / Delta) dr y dphi_KS = dphi_BL + (A / Delta) dr.
+		const double RScale = FMath::Sqrt(C.Delta / Sigma);
+		const FVector4Contra U{ 1.0 / Lapse, C.DPhi * (2.0 * A * C.R / (Big * Lapse)) };
+		const FVector4Contra ER{ 2.0 * C.R / C.Delta * RScale, (C.DR + C.DPhi * (A / C.Delta)) * RScale };
+		const FVector4Contra ETheta{ 0.0, C.DTheta / FMath::Sqrt(Sigma) };
+		const FVector4Contra EPhi{ 0.0, C.DPhi * (FMath::Sqrt(Sigma / Big) / C.SinTheta) };
+
+		const FKerrSchild G = EvaluateMetric(C.KerrSchild, A);
+		const FVector4d Legs[3] = { Lower(ER, G), Lower(ETheta, G), Lower(EPhi, G) };
+		const auto ToLeg = [&](const FVector3d& Axis)
+		{
+			return Combine(Legs[0], Legs[1], Legs[2],
+				FVector3d(Axis.Dot(C.RHat), Axis.Dot(C.ThetaHat), Axis.Dot(C.PhiHat)));
+		};
+		return { Lower(U, G), ToLeg(Forward), ToLeg(Right), ToLeg(Up), C.KerrSchild };
+	}
+
+	FTetrad Boost(const FTetrad& T, const FVector3d& V)
+	{
+		const double Speed2 = V.SquaredLength();
+		check(Speed2 < 1.0);
+		if (Speed2 < 1e-24)
+		{
+			return T;
+		}
+		const double Gamma = 1.0 / FMath::Sqrt(1.0 - Speed2);
+		const FVector4d Along = Combine(T.Forward, T.Right, T.Up, V);
+		const auto BoostAxis = [&](const FVector4d& Axis, double Component)
+		{
+			return Axis + T.Time * (Gamma * Component) + Along * ((Gamma - 1.0) * Component / Speed2);
+		};
+		return { (T.Time + Along) * Gamma, BoostAxis(T.Forward, V.X), BoostAxis(T.Right, V.Y), BoostAxis(T.Up, V.Z), T.Position };
+	}
+
+	bool HasPositiveEnergy(const FTetrad& Tetrad, const FVector3d& N)
+	{
+		return Tetrad.Time.X + Tetrad.Forward.X * N.X + Tetrad.Right.X * N.Y + Tetrad.Up.X * N.Z < 0.0;
 	}
 
 	FState MakeRay(const FTetrad& Tetrad, const FVector3d& N)

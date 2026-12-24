@@ -70,6 +70,8 @@ void AGeodesicDiagram::Tick(float DeltaTime)
 	const FBlackHoleParams& Params = GetWorld()->GetSubsystem<UBlackHoleSubsystem>()->GetParams();
 	Settings.Spin = Params.Spin;
 	Settings.DiskOuterRadius = Params.bShowDisk ? Params.DiskOuterRadius : 0.0;
+	bDirty |= Observer.Motion != Params.CameraMotion;
+	Observer.Motion = Params.CameraMotion;
 	if (bDirty || !(Settings == BuiltSettings))
 	{
 		Rebuild();
@@ -151,8 +153,7 @@ void AGeodesicDiagram::AddCircle(TArray<FBlackHoleLine>& Lines, double Coordinat
 void AGeodesicDiagram::AddObserver(TArray<FBlackHoleLine>& Lines) const
 {
 	constexpr double Size = 1.5;
-	const FVector3d Tip = KerrGeodesic::MakeStaticTetrad(
-		Observer.Position, Observer.Forward, Observer.Right, Observer.Up, -Settings.Spin).Position;
+	const FVector3d Tip = KerrGeodesic::MakeObserverTetrad(Observer, Settings.Spin).Position;
 	const FVector3d Base = Tip - Observer.Forward * (2.0 * Size);
 	const FVector3d Corners[4] = {
 		Base + (Observer.Right + Observer.Up) * Size, Base + (Observer.Right - Observer.Up) * Size,

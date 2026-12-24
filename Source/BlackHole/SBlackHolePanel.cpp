@@ -20,6 +20,7 @@ namespace
 {
 	constexpr float PanelWidth = 340.0f;
 	constexpr int32 PresetsInFirstRow = 4;
+	constexpr double MinPanelDistance = 1.05; // La cámara recorta según su movimiento y el espín.
 
 	FString FormatScientific(double Value)
 	{
@@ -237,6 +238,7 @@ TSharedRef<SWidget> SBlackHolePanel::BuildPhysics() const
 TSharedRef<SWidget> SBlackHolePanel::BuildCamera() const
 {
 	const TSharedRef<SVerticalBox> Box = SNew(SVerticalBox);
+	AddRow(Box, BuildMotion());
 	const auto AddOrbit = [this, &Box](const TCHAR* Label, FSliderRange Range, double (ABlackHoleOrbitPawn::* Get)() const,
 		void (ABlackHoleOrbitPawn::* Set)(double), FFormatter Formatter)
 	{
@@ -245,7 +247,7 @@ TSharedRef<SWidget> SBlackHolePanel::BuildCamera() const
 			[this, Set](double V) { if (ABlackHoleOrbitPawn* P = GetPawn()) { (P->*Set)(V); } },
 			MoveTemp(Formatter)));
 	};
-	AddOrbit(TEXT("Distancia"), { ABlackHoleOrbitPawn::MinDistance, ABlackHoleOrbitPawn::MaxDistance, true },
+	AddOrbit(TEXT("Distancia"), { MinPanelDistance, ABlackHoleOrbitPawn::MaxDistance, true },
 		&ABlackHoleOrbitPawn::GetDistance, &ABlackHoleOrbitPawn::SetDistance, Decimals(1, TEXT(" M")));
 	AddOrbit(TEXT("Inclinación (0 = polo, 90 = canto)"), { 0.0, 180.0 },
 		&ABlackHoleOrbitPawn::GetInclination, &ABlackHoleOrbitPawn::SetInclination, Decimals(1, TEXT("°")));
@@ -260,6 +262,42 @@ TSharedRef<SWidget> SBlackHolePanel::BuildCamera() const
 	Box->AddSlot().AutoHeight()[Filter];
 	AddParam(Filter, TEXT("Filtro de luz (10 = para mirar al Sol)"), { 0.0, FBlackHoleParams::MaxFilterDecades },
 		&FBlackHoleParams::FilterDecades, [](double V) { return FString::Printf(TEXT("÷ 10^%.1f"), V); });
+	return Box;
+}
+
+TSharedRef<SWidget> SBlackHolePanel::BuildMotion() const
+{
+	const TSharedRef<SVerticalBox> Box = SNew(SVerticalBox);
+	const TSharedRef<SHorizontalBox> Row = SNew(SHorizontalBox);
+	Box->AddSlot().AutoHeight().Padding(0.0f, 4.0f)[Row];
+	const auto AddMotion = [this, &Row](const TCHAR* Name, const TCHAR* Note, ECameraMotion Motion)
+	{
+		Row->AddSlot().FillWidth(1.0f).Padding(Motion == ECameraMotion::Still ? 0.0f : 4.0f, 0.0f, 0.0f, 0.0f)
+		[
+			MakeButton(Name, Note,
+				FSimpleDelegate::CreateLambda([this, Motion] { EditParams([Motion](FBlackHoleParams& P) { P.CameraMotion = Motion; }); }),
+				[this, Motion] { return GetParams().CameraMotion == Motion; })
+		];
+	};
+	AddMotion(TEXT("Quieta"), TEXT("Suspendida con motores a distancia fija."), ECameraMotion::Still);
+	AddMotion(TEXT("En órbita"), TEXT("Gira en caída libre en el sentido del disco. La inclinación fija el plano de la órbita."), ECameraMotion::Orbit);
+	AddMotion(TEXT("En caída"), TEXT("Cae desde el reposo en el infinito y se detiene justo antes del horizonte. Para repetir, aleja la cámara."), ECameraMotion::Fall);
+
+	const TSharedRef<SVerticalBox> Moving = SNew(SVerticalBox);
+	Moving->SetVisibility(TAttribute<EVisibility>::CreateLambda(
+		[this] { return GetParams().CameraMotion == ECameraMotion::Still ? EVisibility::Collapsed : EVisibility::SelfHitTestInvisible; }));
+	Box->AddSlot().AutoHeight()[Moving];
+	AddToggle(Moving, TEXT("Recorrer la trayectoria"), &FBlackHoleParams::bCameraTravels);
+	AddRow(Moving, MakeReadout(TEXT("Velocidad"), [this]
+	{
+		const ABlackHoleOrbitPawn* Pawn = GetPawn();
+		return Pawn ? FString::Printf(TEXT("%.3f c"), Pawn->GetLocalSpeed()) : FString();
+	}));
+	AddRow(Moving, MakeReadout(TEXT("Su reloj, por cada segundo lejos"), [this]
+	{
+		const ABlackHoleOrbitPawn* Pawn = GetPawn();
+		return Pawn ? FString::Printf(TEXT("%.3f s"), Pawn->GetClockRate()) : FString();
+	}));
 	return Box;
 }
 

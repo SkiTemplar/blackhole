@@ -21,6 +21,8 @@ la geodésica nula del fotón que llega a la cámara; la distorsión no es un ef
   230 GHz a lo largo de cada rayo. El transporte reproduce los cinco casos publicados por Gold et al. (2020) para
   verificar los códigos del EHT, con menos del 2 % de diferencia.
 - **Retardo de la luz**: cada punto del disco se ve en el instante en que emitió.
+- **Cámara en movimiento**: quieta, en órbita o en caída libre, con la aberración y el Doppler exactos de su velocidad.
+  Ver «Cámara en órbita y en caída».
 
 ## Qué es ilustrativo
 
@@ -40,7 +42,6 @@ la geodésica nula del fotón que llega a la cámara; la distorsión no es un ef
 - Por debajo de 1e-8 de Eddington el disco se vuelve transparente, para dejar solo la deformación del cielo.
 - El preajuste «Estilo cine» quita el Doppler y el desplazamiento gravitatorio: no es lo que se vería.
 - El modo científico (`F` o `bh.Set scientific=1`) apaga turbulencia, detalle y acabado sin perder los valores elegidos.
-- La cámara es un observador estático: al moverla no se añade aberración por su velocidad.
 
 ## Uso
 
@@ -65,6 +66,24 @@ Consola: `bh.Preset m87` (`inicial`, `m87`, `sgra`, `tranquilo`, `schwarzschild`
 `bh.Film <carpeta> <fotogramas> <muestras> distance=62:46 azimuth=0:40 [quit]` graba una toma a 30 fps en PNG numerados: cada
 fotograma acumula sus muestras con el tiempo detenido, el reloj empieza en cero y la exposición es fija (se ajusta con `exposure`),
 así que dos tomas iguales salen idénticas: `Tools/comparar_tomas.py <carpeta> <carpeta>` lo comprueba. `Tools/rodar.ps1` graba una lista de tomas sin abrir ventanas.
+
+## Cámara en órbita y en caída
+
+`bh.Set motion=0|1|2`, o los tres botones de la sección «Cámara»:
+
+- **Quieta** (0): observador estático, suspendido a distancia fija. Arrastrarla con el ratón o moverla con `bh.Film` solo cambia
+  el punto de vista: ese desplazamiento no añade aberración.
+- **En órbita** (1): geodésica de radio constante en el sentido del disco. La inclinación elegida es la del extremo de la órbita,
+  así que fuera del ecuador la cámara sube y baja, y con espín el plano precesa. Llega hasta donde su velocidad es 0,9 c, algo por
+  fuera de la órbita del fotón. Dentro de la ISCO la órbita existe, pero es inestable.
+- **En caída** (2): momento angular nulo, desde el reposo en el infinito. **No cruza el horizonte**: se detiene al llegar a 0,986 c, entre 1,03 (sin espín) y
+  1,26 veces su radio (espín 0,998). Más cerca, la simple precisión de la GPU ya desvía el borde de la sombra más de un píxel. Además,
+  el trazado sigue el rayo hacia atrás en el tiempo, con unas coordenadas que no contienen el interior del agujero, y en el horizonte
+  los momentos de los fotones divergen. Cruzarlo exigiría integrar en otras coordenadas.
+
+Con `travel=0` la cámara no recorre su trayectoria y la imagen es la de ese instante. El ritmo del tiempo es el de un observador
+lejano, así que la caída se ralentiza al acercarse. En la ergosfera, los rayos con energía no positiva en el infinito se pintan
+negros: no vienen del cielo, pero se perdería la luz del disco que llegase por ellos.
 
 ## Cielo real
 
@@ -95,6 +114,7 @@ Validar la sombra trazada en GPU contra el borde analítico (tolerancia de 1 pí
 ```powershell
 powershell -File Tools/capturar.ps1 -Salida .scratch\s.png -Parametros 'spin=0.9 distance=30 inclination=90 fov=50 silhouette=1'
 uv run --with pillow --with numpy python Tools/validar_sombra.py .scratch\s.png 0.9 30 50
+# Con la cámara en movimiento: motion=1 travel=0 y «orbita», o motion=2 travel=0 y «caida».
 ```
 
 ## Licencia

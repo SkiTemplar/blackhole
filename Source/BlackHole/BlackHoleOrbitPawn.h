@@ -1,5 +1,6 @@
 #pragma once
 
+#include "CameraMotion.h"
 #include "CoreMinimal.h"
 #include "GameFramework/Pawn.h"
 #include "BlackHoleOrbitPawn.generated.h"
@@ -14,7 +15,7 @@ class BLACKHOLE_API ABlackHoleOrbitPawn : public APawn
 	GENERATED_BODY()
 
 public:
-	static constexpr double MinDistance = 2.5;
+	static constexpr double MinDistance = 2.5; // De la cámara quieta; en movimiento puede acercarse más.
 	static constexpr double MaxDistance = 1000.0;
 
 	ABlackHoleOrbitPawn();
@@ -26,11 +27,26 @@ public:
 	/** Ángulo con el eje de giro, en grados: 0 = polo, 90 = plano del disco. */
 	double GetInclination() const { return Orbit.Inclination; }
 	double GetFieldOfView() const;
+	/** Velocidad de la cámara, en unidades de c, respecto al observador local de momento angular nulo. */
+	double GetLocalSpeed() const;
+	/** Ritmo de su reloj respecto al de un observador lejano. */
+	double GetClockRate() const;
 
 	void SetDistance(double Value);
 	void SetInclination(double Value);
 	void SetAzimuth(double Value);
 	void SetFieldOfView(double Value);
+
+	struct FOrbit
+	{
+		double Distance = 65.0;
+		double Inclination = 80.0;
+		double Azimuth = 0.0;
+		CameraMotion::FPhase Phase; // Al fijar la inclinación, la órbita empieza en su extremo.
+	};
+	const FOrbit& GetOrbit() const { return Orbit; }
+	/** Devuelve la cámara a un punto anterior de su trayectoria. */
+	void RestoreOrbit(const FOrbit& InOrbit);
 
 	/** Aplica parámetros y encuadre; si estaba en la vista de geodésicas, vuelve a la imagen. */
 	void ApplyPreset(const struct FBlackHolePreset& Preset);
@@ -47,6 +63,9 @@ protected:
 	virtual void BeginPlay() override;
 
 private:
+	double GetMinDistance() const;
+	/** Recorre la trayectoria de la cámara en órbita o en caída. */
+	void AdvanceMotion(double DeltaTime);
 	void HandleMouse();
 	void ApplyOrbit();
 
@@ -55,13 +74,6 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<AGeodesicDiagram> Diagram;
-
-	struct FOrbit
-	{
-		double Distance = 65.0;
-		double Inclination = 80.0;
-		double Azimuth = 0.0;
-	};
 
 	FOrbit Orbit;
 	FOrbit ObserverOrbit; // Órbita que se recupera al salir de la vista de geodésicas.

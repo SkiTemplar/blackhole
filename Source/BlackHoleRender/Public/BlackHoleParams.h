@@ -1,5 +1,6 @@
 #pragma once
 
+#include "CameraMotion.h"
 #include "CoreMinimal.h"
 
 /** Parámetros del visualizador. Las longitudes van en unidades de G M / c^2. */
@@ -36,6 +37,8 @@ struct FBlackHoleParams
 	double GasBeta = 10.0;          // Presión del gas entre la magnética.
 	bool bTelescopeView = false;    // Imagen del gas emborronada a la resolución del EHT.
 	double BeamWidth = 5.2;         // Anchura a media altura del haz, en M a la distancia del agujero.
+	ECameraMotion CameraMotion = ECameraMotion::Still; // Añade la aberración y el Doppler de su velocidad.
+	bool bCameraTravels = true;     // La cámara en movimiento recorre su trayectoria; si no, se queda en ese instante.
 	bool bSilhouette = false;       // Blanco = el rayo escapa; negro = cae. Para validar la sombra.
 
 	static constexpr double MinEddingtonRatio = 1.0e-10;

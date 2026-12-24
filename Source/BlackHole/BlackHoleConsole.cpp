@@ -47,6 +47,8 @@ namespace
 			{ TEXT("gasbeta"), [](FBlackHoleParams& P, double V) { P.GasBeta = V; } },
 			{ TEXT("telescope"), [](FBlackHoleParams& P, double V) { P.bTelescopeView = V != 0.0; } },
 			{ TEXT("beam"), [](FBlackHoleParams& P, double V) { P.BeamWidth = V; } },
+			{ TEXT("motion"), [](FBlackHoleParams& P, double V) { P.CameraMotion = ECameraMotion(FMath::Clamp(FMath::RoundToInt32(V), 0, 2)); } },
+			{ TEXT("travel"), [](FBlackHoleParams& P, double V) { P.bCameraTravels = V != 0.0; } },
 			{ TEXT("silhouette"), [](FBlackHoleParams& P, double V) { P.bSilhouette = V != 0.0; } },
 		};
 		return Setters;
@@ -82,6 +84,7 @@ namespace
 		}
 
 		FBlackHoleParams Params = Subsystem->GetParams();
+		TArray<TPair<FString, double>> CameraValues; // Después de los parámetros: su distancia mínima depende de ellos.
 		for (const FString& Arg : Args)
 		{
 			FString Name;
@@ -97,12 +100,23 @@ namespace
 			{
 				(*Setter)(Params, Value);
 			}
-			else if (!SetCameraValue(World, Name, Value))
+			else
+			{
+				CameraValues.Emplace(Name, Value);
+			}
+		}
+		Subsystem->SetParams(Params);
+		if (ABlackHoleOrbitPawn* Pawn = Cast<ABlackHoleOrbitPawn>(UGameplayStatics::GetPlayerPawn(World, 0)))
+		{
+			Pawn->SetDistance(Pawn->GetDistance()); // El espín o el movimiento nuevos pueden exigir apartarla ya.
+		}
+		for (const auto& [Name, Value] : CameraValues)
+		{
+			if (!SetCameraValue(World, Name, Value))
 			{
 				UE_LOG(LogBlackHole, Error, TEXT("bh.Set: parámetro desconocido '%s'."), *Name);
 			}
 		}
-		Subsystem->SetParams(Params);
 	}
 
 	void SelectPreset(const TArray<FString>& Args, UWorld* World)
@@ -159,14 +173,27 @@ namespace
 				return;
 			}
 		}
+		ABlackHoleOrbitPawn* Pawn = Cast<ABlackHoleOrbitPawn>(UGameplayStatics::GetPlayerPawn(World, 0));
+		const TWeakObjectPtr<ABlackHoleOrbitPawn> WeakPawn = Pawn;
+		const ABlackHoleOrbitPawn::FOrbit Start = Pawn ? Pawn->GetOrbit() : ABlackHoleOrbitPawn::FOrbit();
 		Subsystem->StartFilm(Film, [Tracks = Film.Tracks, WeakWorld = TWeakObjectPtr<UWorld>(World)](double Alpha)
 		{
 			TArray<FString> Values;
 			for (const FBlackHoleFilmTrack& Track : Tracks)
 			{
-				Values.Add(FString::Printf(TEXT("%s=%.9f"), *Track.Name, Track.Evaluate(Alpha)));
+				if (Track.AppliesAt(Alpha))
+				{
+					Values.Add(FString::Printf(TEXT("%s=%.9f"), *Track.Name, Track.Evaluate(Alpha)));
+				}
 			}
 			SetValues(Values, WeakWorld.Get());
+		}, [WeakPawn, Start]
+		{
+			// La cámara vuelve a su sitio: repetir la orden da la misma toma.
+			if (ABlackHoleOrbitPawn* Orbiter = WeakPawn.Get())
+			{
+				Orbiter->RestoreOrbit(Start);
+			}
 		});
 	}
 

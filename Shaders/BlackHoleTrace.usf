@@ -16,6 +16,7 @@ int2 OutputSize;
 float HorizonRadius;
 float EscapeRadius;
 float StepScale;
+float StartStep; // Límite del primer paso; crece como StartStepGrowth en KerrGeodesic.h.
 int MaxSteps;
 float DiskInnerRadius;
 float DiskOuterRadius;
@@ -350,6 +351,10 @@ float3 TracePixel(float2 Ndc, out float GasIntensity)
 	GasIntensity = 0.0f;
 	const float3 N = normalize(float3(1.0f, Ndc * TanHalfFov));
 	const float4 Raw = TetradTime + TetradForward * N.x + TetradRight * N.y + TetradUp * N.z;
+	if (Raw.x >= 0.0f)
+	{
+		return 0.0f; // Energía no positiva en el infinito, solo posible en la ergosfera: no viene del cielo.
+	}
 	const float LocalEnergy = -1.0f / Raw.x; // Energía medida por la cámara para un fotón con E = 1.
 	const float A = -Spin;
 
@@ -358,6 +363,7 @@ float3 TracePixel(float2 Ndc, out float GasIntensity)
 	float TravelTime = 0.0f;
 	float3 Color = 0.0f;
 	float Transmittance = 1.0f;
+	float MaxLength = StartStep;
 	FKerrDerivative D = KerrRhs(X, Q, A);
 	const float Lambda = -(X.x * Q.y - X.y * Q.x); // Se conserva a lo largo del rayo.
 
@@ -370,7 +376,8 @@ float3 TracePixel(float2 Ndc, out float GasIntensity)
 		const float R0 = KerrRadius(X, A);
 		// Lejos del agujero la curvatura es suave y el paso puede crecer.
 		const float FarScale = lerp(1.0f, 2.5f, saturate((R0 - 20.0f) / 60.0f));
-		const float H = StepScale * FarScale * R0 / length(D.DX);
+		const float H = min(StepScale * FarScale * R0, MaxLength) / length(D.DX);
+		MaxLength *= 1.05f;
 		KerrStep(X, Q, TravelTime, D0, H, A);
 		D = KerrRhs(X, Q, A);
 		const float R = KerrRadius(X, A);

@@ -9,6 +9,8 @@
 
 class FBlackHoleViewExtension;
 
+DECLARE_MULTICAST_DELEGATE_OneParam(FOnBlackHoleClockAdvanced, double);
+
 /** Estado de la simulación: parámetros, reloj y enlace con la extensión de render. */
 UCLASS()
 class BLACKHOLE_API UBlackHoleSubsystem : public UTickableWorldSubsystem
@@ -29,6 +31,12 @@ public:
 	/** Sustituye el trazado por la vista de geodésicas; nullptr vuelve al trazado. */
 	void SetDiagram(FBlackHoleDiagramPtr InDiagram) { Diagram = MoveTemp(InDiagram); }
 
+	/** Fase de la órbita de la cámara, que junto a su posición fija su velocidad. */
+	void SetCameraPhase(const CameraMotion::FPhase& InPhase) { CameraPhase = InPhase; }
+
+	/** Avisa de cada avance del reloj, en G M / c^3; durante una toma, una vez por fotograma. */
+	FOnBlackHoleClockAdvanced OnClockAdvanced;
+
 	/** Tiempo de simulación en unidades de G M / c^3. */
 	double GetSimulationTime() const { return SimulationTime; }
 	int32 GetAccumulatedSamples() const;
@@ -36,8 +44,8 @@ public:
 	/** Guarda una captura tras NumFrames fotogramas y, si se pide, cierra la aplicación. */
 	void RequestCapture(const FString& Path, int32 NumFrames, bool bShowUI, bool bQuitAfterwards);
 
-	/** Graba una toma; ApplyFrame recibe el avance (de 0 a 1) y coloca la cámara y los parámetros. */
-	void StartFilm(const FBlackHoleFilm& InFilm, TFunction<void(double)> ApplyFrame);
+	/** Graba una toma; ApplyFrame recibe el avance (de 0 a 1) y coloca la cámara y los parámetros. OnFinished se llama al acabar. */
+	void StartFilm(const FBlackHoleFilm& InFilm, TFunction<void(double)> ApplyFrame, TFunction<void()> OnFinished);
 
 protected:
 	virtual bool DoesSupportWorldType(const EWorldType::Type WorldType) const override;
@@ -58,11 +66,13 @@ private:
 	{
 		FBlackHoleFilm Film;
 		TFunction<void(double)> ApplyFrame;
+		TFunction<void()> OnFinished;
 		int32 Frame = 0;
 		int32 Sample = 0; // Negativo mientras carga el cielo.
 	};
 
 	FBlackHoleParams Params;
+	CameraMotion::FPhase CameraPhase;
 	double SimulationTime = 0.0;
 	FBlackHoleDiagramPtr Diagram;
 	TSharedPtr<FBlackHoleViewExtension, ESPMode::ThreadSafe> ViewExtension;

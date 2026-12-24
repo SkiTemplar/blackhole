@@ -33,6 +33,7 @@ private:
 	TSharedRef<SWidget> BuildPresets() const;
 	TSharedRef<SWidget> BuildPhysics() const;
 	TSharedRef<SWidget> BuildCamera() const;
+	TSharedRef<SWidget> BuildMotion() const;
 	TSharedRef<SWidget> BuildLook() const;
 	TSharedRef<SWidget> BuildDiagram() const;
 	TSharedRef<SWidget> BuildReadouts() const;

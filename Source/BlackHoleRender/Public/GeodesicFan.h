@@ -1,5 +1,6 @@
 #pragma once
 
+#include "CameraMotion.h"
 #include "CoreMinimal.h"
 #include "KerrGeodesic.h"
 
@@ -28,6 +29,8 @@ namespace KerrGeodesic
 		FVector3d Forward = FVector3d(-1.0, 0.0, 0.0);
 		FVector3d Right = FVector3d(0.0, 1.0, 0.0);
 		FVector3d Up = FVector3d(0.0, 0.0, 1.0);
+		ECameraMotion Motion = ECameraMotion::Still;
+		CameraMotion::FPhase Phase;
 
 		bool operator==(const FObserver&) const = default;
 	};
@@ -42,6 +45,9 @@ namespace KerrGeodesic
 
 		bool operator==(const FFanSettings&) const = default;
 	};
+
+	/** Tétrada del observador. Si al cambiar el espín su radio deja de ser admisible, usa el menor que lo es. */
+	BLACKHOLERENDER_API FTetrad MakeObserverTetrad(const FObserver& Observer, double Spin);
 
 	/** Sigue un rayo hasta el horizonte, el disco opaco o el radio de escape, guardando sus puntos. */
 	BLACKHOLERENDER_API FPath TracePath(FState State, double Spin, double DiskOuterRadius, double EscapeRadius);

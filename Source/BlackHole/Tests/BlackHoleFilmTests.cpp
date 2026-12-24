@@ -15,6 +15,7 @@ bool FBlackHoleFilmTest::RunTest(const FString& Parameters)
 	}
 	const TOptional<FBlackHoleFilmTrack> Fixed = FBlackHoleFilmTrack::Parse(TEXT("spin=0.9"));
 	TestTrue(TEXT("Un valor suelto es constante"), Fixed.IsSet() && Fixed->Evaluate(0.0) == 0.9 && Fixed->Evaluate(1.0) == 0.9);
+	TestTrue(TEXT("Lo que no cambia solo se fija al empezar"), Fixed->AppliesAt(0.0) && !Fixed->AppliesAt(0.5) && Tilt->AppliesAt(0.5));
 	const TOptional<FBlackHoleFilmTrack> Zoom = FBlackHoleFilmTrack::Parse(TEXT("distance=400:25"));
 	TestTrue(TEXT("La distancia avanza en proporción"), Zoom.IsSet() && FMath::IsNearlyEqual(Zoom->Evaluate(0.5), 100.0, 1e-9));
 

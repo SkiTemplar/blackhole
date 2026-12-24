@@ -20,6 +20,7 @@ struct FBlackHoleFrame
 	FVector2f TanHalfFov;
 	FVector3f CameraPosition;
 	float EscapeRadius = 0.0f;
+	float StartStep = 0.0f;
 	float SimulationTime = 0.0f;
 	float JetScale = 0.0f;
 	float ReferenceLogLuminance = 0.0f;
@@ -40,8 +41,6 @@ struct FBlackHoleFrame
 class BLACKHOLERENDER_API FBlackHoleViewExtension final : public FWorldSceneViewExtension
 {
 public:
-	static constexpr double MinCameraRadius = 2.2; // La ergosfera llega a r = 2.
-
 	FBlackHoleViewExtension(const FAutoRegister& AutoRegister, UWorld* InWorld);
 
 	/** Descarta las muestras acumuladas: la imagen siguiente empieza de cero. */
@@ -49,6 +48,9 @@ public:
 
 	/** Llamar desde el hilo de juego. Si InDiagram no es nulo, se pinta esa vista en lugar del trazado. */
 	void SetState(const FBlackHoleParams& InParams, double InSimulationTime, FBlackHoleDiagramPtr InDiagram);
+
+	/** Fase de la órbita de la cámara; el tipo de movimiento va en los parámetros y la posición, en la vista. */
+	void SetCameraPhase(const CameraMotion::FPhase& InPhase) { CameraPhase = InPhase; }
 
 	/** Semilla fija para el grano; sin valor, cambia en cada fotograma. */
 	void SetGrainSeed(TOptional<uint32> InSeed) { GrainSeed = InSeed; }
@@ -69,6 +71,8 @@ private:
 	FBlackHoleParams Params;
 	double SimulationTime = 0.0;
 	TOptional<uint32> GrainSeed;
+	CameraMotion::FPhase CameraPhase;
+	CameraMotion::FPhase LastCameraPhase;
 	FMatrix LastViewProjection = FMatrix::Identity;
 	FBlackHoleParams LastParams;
 	TSharedPtr<const TArray<float>, ESPMode::ThreadSafe> DiskTemperatures;

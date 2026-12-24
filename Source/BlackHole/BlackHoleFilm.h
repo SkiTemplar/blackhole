@@ -12,6 +12,9 @@ struct FBlackHoleFilmTrack
 	/** Lee «nombre=desde:hasta», o «nombre=valor» si no cambia. */
 	BLACKHOLE_API static TOptional<FBlackHoleFilmTrack> Parse(const FString& Text);
 
+	/** Lo que no cambia solo se fija al empezar: repetirlo congelaría la cámara en órbita o en caída. */
+	bool AppliesAt(double Alpha) const { return Alpha == 0.0 || From != To; }
+
 	/** Valor en Alpha (de 0 a 1). La distancia avanza en proporción, para que el acercamiento parezca uniforme. */
 	BLACKHOLE_API double Evaluate(double Alpha) const;
 };

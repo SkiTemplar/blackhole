@@ -32,7 +32,7 @@ namespace KerrGeodesic
 		StepLimit
 	};
 
-	/** Covectores (t, x, y, z) de la tétrada de un observador estático. */
+	/** Covectores (t, x, y, z) de la tétrada de un observador. */
 	struct FTetrad
 	{
 		FVector4d Time;
@@ -49,6 +49,13 @@ namespace KerrGeodesic
 
 	/** Paso RK4 cuya longitud es StepScale veces el radio. */
 	BLACKHOLERENDER_API FState Step(const FState& State, double TraceSpin, double StepScale);
+
+	/**
+	 * Longitud máxima del primer paso de un rayo que sale de R, y su crecimiento en cada paso siguiente. Cerca
+	 * del horizonte, un paso proporcional al radio saltaría por encima de él y el rayo que escapa se perdería.
+	 */
+	BLACKHOLERENDER_API double StartStepLength(double R, double Spin);
+	inline constexpr double StartStepGrowth = 1.05;
 
 	/** Hamiltoniano g^{mu nu} Q_mu Q_nu / 2; debe ser 0 en una geodésica nula. */
 	BLACKHOLERENDER_API double Hamiltonian(const FState& State, double TraceSpin);
@@ -84,6 +91,19 @@ namespace KerrGeodesic
 	 */
 	BLACKHOLERENDER_API FTetrad MakeStaticTetrad(const FVector3d& Position, const FVector3d& Forward,
 		const FVector3d& Right, const FVector3d& Up, double TraceSpin);
+
+	/**
+	 * Como MakeStaticTetrad, para el observador de momento angular nulo (Bardeen et al., 1972), al que el giro
+	 * del agujero arrastra: existe en todo el exterior, también en la ergosfera.
+	 */
+	BLACKHOLERENDER_API FTetrad MakeZeroMomentumTetrad(const FVector3d& Position, const FVector3d& Forward,
+		const FVector3d& Right, const FVector3d& Up, double TraceSpin);
+
+	/** Transformación de Lorentz pura, sin rotación. Velocity va en los ejes de Tetrad y en el tiempo del trazado. */
+	BLACKHOLERENDER_API FTetrad Boost(const FTetrad& Tetrad, const FVector3d& Velocity);
+
+	/** Falso si el fotón tendría energía no positiva en el infinito, solo posible en la ergosfera: MakeRay no vale para él. */
+	BLACKHOLERENDER_API bool HasPositiveEnergy(const FTetrad& Tetrad, const FVector3d& LocalDirection);
 
 	/** Rayo con Q_t = -1 en la dirección local (unitaria) dada por sus componentes en la tétrada. */
 	BLACKHOLERENDER_API FState MakeRay(const FTetrad& Tetrad, const FVector3d& LocalDirection);

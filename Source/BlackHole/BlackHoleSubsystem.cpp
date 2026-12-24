@@ -41,9 +41,11 @@ void UBlackHoleSubsystem::Tick(float DeltaTime)
 	else
 	{
 		SimulationTime += Params.TimeRate * DeltaTime;
+		OnClockAdvanced.Broadcast(Params.TimeRate * DeltaTime);
 	}
 	if (ViewExtension)
 	{
+		ViewExtension->SetCameraPhase(CameraPhase);
 		ViewExtension->SetState(GetVisibleParams(), SimulationTime, Diagram);
 		ViewExtension->SetGrainSeed(FilmState ? TOptional<uint32>(FilmState->Frame) : TOptional<uint32>());
 	}
@@ -70,10 +72,10 @@ void UBlackHoleSubsystem::RequestCapture(const FString& Path, int32 NumFrames, b
 	Capture = FCapture{ Path, FMath::Max(1, NumFrames), bShowUI, bQuitAfterwards };
 }
 
-void UBlackHoleSubsystem::StartFilm(const FBlackHoleFilm& InFilm, TFunction<void(double)> ApplyFrame)
+void UBlackHoleSubsystem::StartFilm(const FBlackHoleFilm& InFilm, TFunction<void(double)> ApplyFrame, TFunction<void()> OnFinished)
 {
 	SimulationTime = 0.0; // Dos tomas iguales no pueden depender de cuándo se pidieron.
-	FilmState = FFilmState{ InFilm, MoveTemp(ApplyFrame), 0, -FilmWarmUpFrames };
+	FilmState = FFilmState{ InFilm, MoveTemp(ApplyFrame), MoveTemp(OnFinished), 0, -FilmWarmUpFrames };
 	FilmState->ApplyFrame(0.0);
 }
 
@@ -87,7 +89,9 @@ void UBlackHoleSubsystem::TickFilm()
 		{
 			const bool bQuit = Film.bQuitAfterwards;
 			UE_LOG(LogBlackHole, Display, TEXT("Toma terminada: %d fotogramas en %s"), Film.NumFrames, *Film.Folder);
+			const TFunction<void()> OnFinished = MoveTemp(State.OnFinished);
 			FilmState.Reset();
+			OnFinished();
 			if (bQuit)
 			{
 				FPlatformMisc::RequestExit(false);
@@ -98,7 +102,11 @@ void UBlackHoleSubsystem::TickFilm()
 
 	if (State.Sample == 0)
 	{
-		State.ApplyFrame(Film.AlphaAt(State.Frame));
+		if (State.Frame > 0)
+		{
+			OnClockAdvanced.Broadcast(Params.TimeRate / Film.FramesPerSecond);
+		}
+		State.ApplyFrame(Film.AlphaAt(State.Frame)); // Después: lo que fija la toma manda sobre la trayectoria.
 		SimulationTime = State.Frame * Params.TimeRate / Film.FramesPerSecond;
 		if (ViewExtension)
 		{

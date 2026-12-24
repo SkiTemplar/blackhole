@@ -91,5 +91,6 @@ FBlackHoleParams FBlackHoleParams::TraceKey() const
 	Result.Grain = Defaults.Grain;
 	Result.bTelescopeView = Defaults.bTelescopeView;
 	Result.BeamWidth = Defaults.BeamWidth;
+	Result.bCameraTravels = Defaults.bCameraTravels;
 	return Result;
 }

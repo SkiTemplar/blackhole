@@ -19,10 +19,12 @@ namespace KerrGeodesic
 
 		FPath Path;
 		Path.Points.Add(State.X);
+		double MaxLength = StartStepLength(Radius(State.X, A), Spin);
 		for (int32 I = 0; I < MaxPathSteps; ++I)
 		{
 			const FVector3d Previous = State.X;
-			State = Step(State, A, PathStepScale);
+			State = Step(State, A, FMath::Min(PathStepScale, MaxLength / Radius(Previous, A)));
+			MaxLength *= StartStepGrowth;
 
 			if (Previous.Z * State.X.Z < 0.0)
 			{
@@ -52,10 +54,17 @@ namespace KerrGeodesic
 		return Path;
 	}
 
+	FTetrad MakeObserverTetrad(const FObserver& Observer, double Spin)
+	{
+		const double R = Observer.Position.Length();
+		const double MinR = CameraMotion::MinRadius(Observer.Motion, Observer.Phase.Tilt, Spin);
+		return CameraMotion::MakeTetrad(Observer.Motion, Observer.Phase, R < MinR ? Observer.Position * (MinR / R) : Observer.Position,
+			Observer.Forward, Observer.Right, Observer.Up, Spin);
+	}
+
 	TArray<FPath> TraceFan(const FObserver& Observer, const FFanSettings& Settings)
 	{
-		const FTetrad Tetrad = MakeStaticTetrad(
-			Observer.Position, Observer.Forward, Observer.Right, Observer.Up, -Settings.Spin);
+		const FTetrad Tetrad = MakeObserverTetrad(Observer, Settings.Spin);
 		const double EscapeRadius = FMath::Max(MinEscapeRadius, 1.1 * Observer.Position.Length());
 
 		TArray<FPath> Paths;
@@ -67,6 +76,10 @@ namespace KerrGeodesic
 			const FVector3d Local(FMath::Cos(Angle),
 				FMath::Sin(Angle) * FMath::Cos(Settings.Roll),
 				FMath::Sin(Angle) * FMath::Sin(Settings.Roll));
+			if (!HasPositiveEnergy(Tetrad, Local))
+			{
+				continue; // El trazado, normalizado a E = 1, no lo puede seguir.
+			}
 			Paths.Add(TracePath(MakeRay(Tetrad, Local), Settings.Spin, Settings.DiskOuterRadius, EscapeRadius));
 		}
 		return Paths;

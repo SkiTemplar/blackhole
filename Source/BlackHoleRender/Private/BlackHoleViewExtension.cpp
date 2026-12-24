@@ -22,6 +22,7 @@ namespace
 	constexpr int32 DiskTableSize = 512;
 	constexpr double BaseExposure = 0.3; // Deja margen para el lado que se acerca, más brillante.
 	constexpr double SunFilterDecades = 10.0; // Filtro con el que la superficie del Sol se pinta como 1.
+	constexpr double RadiusTolerance = 1e-6; // Del paso por las unidades de Unreal.
 	constexpr double TurbulenceCycle = 4480.0; // 64 periodos de 70 M: ver DiskTurbulence en el shader.
 	constexpr uint32 MaxStillSamples = 1024;
 	constexpr uint32 MaxAnimatedSamples = 5; // Media móvil corta para no emborronar el giro.
@@ -45,6 +46,7 @@ namespace
 			SHADER_PARAMETER(float, HorizonRadius)
 			SHADER_PARAMETER(float, EscapeRadius)
 			SHADER_PARAMETER(float, StepScale)
+			SHADER_PARAMETER(float, StartStep)
 			SHADER_PARAMETER(int32, MaxSteps)
 			SHADER_PARAMETER(float, DiskInnerRadius)
 			SHADER_PARAMETER(float, DiskOuterRadius)
@@ -219,27 +221,32 @@ void FBlackHoleViewExtension::SetupView(FSceneViewFamily& InViewFamily, FSceneVi
 	NewFrame.SkyData = MoveTemp(SkyData);
 	NewFrame.Params = Params;
 	NewFrame.DiskTemperatures = DiskTemperatures;
-	NewFrame.SimulationTime = float(FMath::Fmod(SimulationTime, TurbulenceCycle) + TurbulenceCycle);
 	NewFrame.GrainSeed = GrainSeed;
 	NewFrame.Diagram = Diagram;
-	NewFrame.bValid = !Diagram && Position.Length() >= MinCameraRadius;
-	NewFrame.bResetHistory = !bHasLastFrame || bTraceChanged || !ViewProjection.Equals(LastViewProjection, 1e-6);
+	NewFrame.bValid = !Diagram && Position.Length() >= CameraMotion::MinRadius(Params.CameraMotion, CameraPhase.Tilt, Params.Spin) - RadiusTolerance;
+	NewFrame.bResetHistory = !bHasLastFrame || bTraceChanged || CameraPhase != LastCameraPhase || !ViewProjection.Equals(LastViewProjection, 1e-6);
 
 	if (NewFrame.bValid)
 	{
 		const FMatrix& View = InView.ViewMatrices.GetViewMatrix();
-		const KerrGeodesic::FTetrad Tetrad = KerrGeodesic::MakeStaticTetrad(
-			Position,
+		const double Time = SimulationTime + (Params.CameraMotion == ECameraMotion::Fall
+			? CameraMotion::FallClockOffset(Position.Length(), Params.Spin) : 0.0);
+		NewFrame.SimulationTime = float(FMath::Fmod(Time, TurbulenceCycle) + TurbulenceCycle);
+		const KerrGeodesic::FTetrad Tetrad = CameraMotion::MakeTetrad(
+			Params.CameraMotion, CameraPhase, Position,
 			BlackHoleCoordinates::DirectionToPhysical(View.GetColumn(2)),
 			BlackHoleCoordinates::DirectionToPhysical(View.GetColumn(0)),
 			BlackHoleCoordinates::DirectionToPhysical(View.GetColumn(1)),
-			-Params.Spin);
+			Params.Spin);
 		NewFrame.TetradTime = FVector4f(Tetrad.Time);
 		NewFrame.TetradForward = FVector4f(Tetrad.Forward);
 		NewFrame.TetradRight = FVector4f(Tetrad.Right);
 		NewFrame.TetradUp = FVector4f(Tetrad.Up);
 		NewFrame.TanHalfFov = FVector2f(float(1.0 / Projection.M[0][0]), float(1.0 / Projection.M[1][1]));
 		NewFrame.CameraPosition = FVector3f(Tetrad.Position);
+		// La cámara quieta nunca está tan cerca del horizonte como para necesitarlo.
+		NewFrame.StartStep = Params.CameraMotion == ECameraMotion::Still
+			? UE_BIG_NUMBER : float(KerrGeodesic::StartStepLength(Position.Length(), Params.Spin));
 		NewFrame.EscapeRadius = float(FMath::Max(1000.0, 4.0 * Position.Length()));
 		NewFrame.ReferenceLogLuminance = ReferenceLuminance(Params);
 		// Los chorros acompañan al brillo del disco: si traga menos, también se apagan.
@@ -251,6 +258,7 @@ void FBlackHoleViewExtension::SetupView(FSceneViewFamily& InViewFamily, FSceneVi
 	}
 
 	LastParams = Params;
+	LastCameraPhase = CameraPhase;
 	LastViewProjection = ViewProjection;
 	bHasLastFrame = NewFrame.bValid; // Al volver de otra vista se empieza a acumular de cero.
 
@@ -369,6 +377,7 @@ FScreenPassTexture FBlackHoleViewExtension::Render_RenderThread(FRDGBuilder& Gra
 	Trace->HorizonRadius = float(Kerr::HorizonRadius(P.Spin));
 	Trace->EscapeRadius = Frame.EscapeRadius;
 	Trace->StepScale = float(P.StepScale);
+	Trace->StartStep = Frame.StartStep;
 	Trace->MaxSteps = P.MaxSteps;
 	Trace->DiskInnerRadius = float(Kerr::IscoRadius(P.Spin));
 	Trace->DiskOuterRadius = float(P.DiskOuterRadius);
