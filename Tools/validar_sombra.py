@@ -89,6 +89,15 @@ def shadow_contour(spin: float, r: float, velocity: tuple[float, float], samples
     return np.concatenate([half, np.conj(half[::-1])])
 
 
+def contour_distance(points: np.ndarray, contour: np.ndarray) -> np.ndarray:
+    """Distancia de cada punto al polígono del contorno, no solo a sus vértices: junto al horizonte quedan muy separados."""
+    start = contour[None, :]
+    side = np.roll(contour, -1)[None, :] - start
+    offset = points[:, None] - start
+    along = (offset * np.conj(side)).real / np.maximum(np.abs(side) ** 2, 1e-30)
+    return np.abs(offset - np.clip(along, 0, 1) * side).min(axis=1)
+
+
 def misplaced_pixels(dark: np.ndarray, fov: float, contour: np.ndarray) -> tuple[int, int]:
     """Píxeles con luz dentro de la sombra y con sombra fuera, a más de la tolerancia del contorno analítico."""
     height, width = dark.shape
@@ -111,11 +120,11 @@ def misplaced_pixels(dark: np.ndarray, fov: float, contour: np.ndarray) -> tuple
     for wrong in (inside & ~dark, ~inside & dark):
         rows, columns = np.nonzero(wrong)
         count = 0
-        for start in range(0, rows.size, 2000):
-            part = slice(start, start + 2000)
+        for start in range(0, rows.size, 1000):
+            part = slice(start, start + 1000)
             points = image[rows[part], columns[part]]
             pixel = 1 / (focal * norm[rows[part], columns[part]] * (1 + norm[rows[part], columns[part]]))
-            count += int((np.abs(points[:, None] - contour[None, :]).min(axis=1) > allowed * pixel).sum())
+            count += int((contour_distance(points, contour) > allowed * pixel).sum())
             if count > 10000:
                 break  # Ya no hay duda.
         result.append(count)
