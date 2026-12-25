@@ -1,3 +1,4 @@
+#include "../BlackHoleConsole.h"
 #include "../BlackHoleFilm.h"
 #include "Misc/AutomationTest.h"
 
@@ -30,5 +31,36 @@ bool FBlackHoleFilmTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("La toma empieza en 0"), Film.AlphaAt(0), 0.0);
 	TestEqual(TEXT("La toma acaba en 1"), Film.AlphaAt(4), 1.0);
 	TestEqual(TEXT("Fichero numerado"), Film.PathAt(3), FString(TEXT("C:/tomas/00003.png")));
+
+	// Con el ritmo frenando hasta parar, el reloj no retrocede y recorre el área de la rampa.
+	Film.NumFrames = 300;
+	const FBlackHoleFilmTrack Rate{ TEXT("timerate"), 4.0, 0.0 };
+	double Clock = 0.0;
+	for (int32 Frame = 1; Frame < Film.NumFrames; ++Frame)
+	{
+		const double Step = Film.ClockStep(Rate.Evaluate(Film.AlphaAt(Frame - 1)));
+		TestTrue(TEXT("El reloj no retrocede"), Step >= 0.0);
+		Clock += Step;
+	}
+	TestEqual(TEXT("Tiempo recorrido"), Clock, 20.0, 1e-9);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCameraOrderTest, "BlackHole.Consola.Orden",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FCameraOrderTest::RunTest(const FString& Parameters)
+{
+	const auto Order = [](std::initializer_list<const TCHAR*> Names)
+	{
+		TArray<BlackHoleConsole::FCameraValue> Values;
+		for (const TCHAR* Name : Names)
+		{
+			Values.Emplace(Name, 1.0);
+		}
+		return FString::JoinBy(BlackHoleConsole::SortCameraValues(Values), TEXT(" "), [](const auto& Value) { return Value.Key; });
+	};
+	TestEqual(TEXT("La distancia mínima depende de la inclinación"), Order({ TEXT("distance"), TEXT("fov"), TEXT("inclination") }), FString(TEXT("inclination distance fov")));
+	TestEqual(TEXT("Si ya van en orden, no cambian"), Order({ TEXT("inclination"), TEXT("distance") }), FString(TEXT("inclination distance")));
+	TestEqual(TEXT("Cada cámara conserva lo suyo"), Order({ TEXT("distance"), TEXT("geodesics"), TEXT("inclination") }), FString(TEXT("distance geodesics inclination")));
 	return true;
 }

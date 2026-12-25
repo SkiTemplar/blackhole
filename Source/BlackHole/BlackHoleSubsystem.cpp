@@ -104,10 +104,11 @@ void UBlackHoleSubsystem::TickFilm()
 	{
 		if (State.Frame > 0)
 		{
-			OnClockAdvanced.Broadcast(Params.TimeRate / Film.FramesPerSecond);
+			const double Step = Film.ClockStep(Params.TimeRate);
+			SimulationTime += Step;
+			OnClockAdvanced.Broadcast(Step);
 		}
 		State.ApplyFrame(Film.AlphaAt(State.Frame)); // Después: lo que fija la toma manda sobre la trayectoria.
-		SimulationTime = State.Frame * Params.TimeRate / Film.FramesPerSecond;
 		if (ViewExtension)
 		{
 			ViewExtension->ResetAccumulation();

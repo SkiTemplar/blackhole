@@ -1,3 +1,5 @@
+#include "BlackHoleConsole.h"
+
 #include "BlackHole.h"
 #include "BlackHoleGameMode.h"
 #include "BlackHoleOrbitPawn.h"
@@ -84,7 +86,7 @@ namespace
 		}
 
 		FBlackHoleParams Params = Subsystem->GetParams();
-		TArray<TPair<FString, double>> CameraValues; // Después de los parámetros: su distancia mínima depende de ellos.
+		TArray<BlackHoleConsole::FCameraValue> CameraValues; // Después de los parámetros: su distancia mínima depende de ellos.
 		for (const FString& Arg : Args)
 		{
 			FString Name;
@@ -110,7 +112,7 @@ namespace
 		{
 			Pawn->SetDistance(Pawn->GetDistance()); // El espín o el movimiento nuevos pueden exigir apartarla ya.
 		}
-		for (const auto& [Name, Value] : CameraValues)
+		for (const auto& [Name, Value] : BlackHoleConsole::SortCameraValues(CameraValues))
 		{
 			if (!SetCameraValue(World, Name, Value))
 			{
@@ -216,4 +218,28 @@ namespace
 		TEXT("bh.Capture"),
 		TEXT("Guarda una captura tras acumular: bh.Capture <fichero.png> [fotogramas] [ui] [quit]"),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&CaptureImage));
+}
+
+TArray<BlackHoleConsole::FCameraValue> BlackHoleConsole::SortCameraValues(const TArray<FCameraValue>& Values)
+{
+	TArray<FCameraValue> Result;
+	int32 FirstDistance = INDEX_NONE; // La primera desde el último cambio de cámara.
+	for (const FCameraValue& Value : Values)
+	{
+		if (Value.Key == TEXT("inclination") && FirstDistance != INDEX_NONE)
+		{
+			Result.Insert(Value, FirstDistance++);
+			continue;
+		}
+		if (Value.Key == TEXT("geodesics"))
+		{
+			FirstDistance = INDEX_NONE;
+		}
+		else if (Value.Key == TEXT("distance") && FirstDistance == INDEX_NONE)
+		{
+			FirstDistance = Result.Num();
+		}
+		Result.Add(Value);
+	}
+	return Result;
 }

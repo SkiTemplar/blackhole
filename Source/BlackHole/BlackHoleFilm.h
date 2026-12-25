@@ -30,5 +30,7 @@ struct FBlackHoleFilm
 	bool bQuitAfterwards = false;
 
 	BLACKHOLE_API double AlphaAt(int32 Frame) const;
+	/** Avance del reloj de un fotograma al siguiente con ese ritmo; el reloj los suma, porque el ritmo puede cambiar. */
+	double ClockStep(double TimeRate) const { return TimeRate / FramesPerSecond; }
 	BLACKHOLE_API FString PathAt(int32 Frame) const;
 };
