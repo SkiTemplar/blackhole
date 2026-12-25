@@ -4,8 +4,9 @@ Uso: uv run --with pillow --with numpy python Tools/validar_sombra.py <silueta.p
 
 La captura debe hacerse en el plano ecuatorial (inclination=90) con silhouette=1; con la cámara en
 órbita (motion=1) o en caída (motion=2), además con travel=0. El borde analítico es el del fotón ecuatorial
-crítico visto a esa distancia por un observador con ese movimiento.
-Sale con código 1 si algún borde se desvía más de la tolerancia o si hay luz dentro de la sombra.
+crítico visto a esa distancia por un observador con ese movimiento. El resto del contorno se contrasta con la
+curva de Bardeen (1973), la de los fotones de las órbitas esféricas, como CameraMotion::ShadowEdge.
+Sale con código 1 si algún borde se desvía más de la tolerancia o si hay luz dentro de la sombra o sombra fuera.
 """
 
 import math
@@ -60,11 +61,65 @@ def edge_tangent(orbit: float, impact: float, spin: float, r: float, velocity: t
     return right / forward
 
 
-def rows_with_gaps(image: np.ndarray) -> int:
-    """Filas en las que la sombra no es un único tramo: hay luz dentro."""
-    dark = np.pad(image < 128, ((0, 0), (1, 1)))
-    starts = (dark[:, 1:] & ~dark[:, :-1]).sum(axis=1)
-    return int((starts > 1).sum())
+def shadow_contour(spin: float, r: float, velocity: tuple[float, float], samples: int = 1500) -> np.ndarray:
+    """Contorno de la sombra en proyección estereográfica (derecha + i arriba), finita aunque desborde la imagen."""
+    lapse, drag, length = local_frame(spin, r)
+    cosine = np.cos(np.linspace(0, math.pi, samples))
+    if abs(spin) < 1e-6:
+        orbit = np.full(samples, 3.0)
+        impact, eta = math.sqrt(27) * cosine, 27 * (1 - cosine**2)
+    else:
+        inner, outer = photon_orbit(spin), photon_orbit(-spin)
+        orbit = (inner + outer) / 2 - (outer - inner) / 2 * cosine
+        impact = (orbit**2 * (3 - orbit) - spin**2 * (orbit + 1)) / (spin * (orbit - 1))
+        eta = orbit**3 * (4 * spin**2 - orbit * (orbit - 3) ** 2) / (spin * (orbit - 1)) ** 2
+    delta = r * r - 2 * r + spin * spin
+    potential = (r * r + spin * spin - spin * impact) ** 2 - delta * (eta + (impact - spin) ** 2)
+    energy = (1 - drag * impact) / lapse
+    p_r = np.where(r > orbit, 1, -1) * np.sqrt(np.maximum(potential, 0) / (r * r * delta))
+    p_theta = np.sqrt(np.maximum(eta, 0)) / r
+    p_phi = impact / length
+    v_r, v_phi = velocity
+    speed2 = v_r**2 + v_phi**2
+    gamma = 1 / math.sqrt(1 - speed2)
+    along = p_r * v_r + p_phi * v_phi
+    push = ((gamma - 1) * along / speed2 if speed2 > 0 else 0.0) - gamma * energy
+    seen_energy = gamma * (energy - along)
+    half = (-(p_phi + push * v_phi) + 1j * p_theta) / (seen_energy + p_r + push * v_r)
+    return np.concatenate([half, np.conj(half[::-1])])
+
+
+def misplaced_pixels(dark: np.ndarray, fov: float, contour: np.ndarray) -> tuple[int, int]:
+    """Píxeles con luz dentro de la sombra y con sombra fuera, a más de la tolerancia del contorno analítico."""
+    height, width = dark.shape
+    focal = width / 2 / math.tan(math.radians(fov) / 2)
+    x = (np.arange(width) + 0.5 - width / 2) / focal
+    y = (height / 2 - np.arange(height) - 0.5) / focal
+    norm = np.sqrt(1 + x[None, :] ** 2 + y[:, None] ** 2)
+    image = (x[None, :] + 1j * y[:, None]) / (1 + norm)
+
+    # La sombra se ve en forma de estrella desde el centro de su contorno: basta comparar radios.
+    center = (contour.real.min() + contour.real.max()) / 2
+    angle = np.angle(contour - center)
+    order = np.argsort(angle)
+    limit = np.interp(np.angle(image - center), angle[order], np.abs(contour - center)[order], period=2 * math.pi)
+    inside = np.abs(image - center) < limit
+
+    # Media diagonal: el contorno puede cruzar el píxel sin pasar por su centro.
+    allowed = TOLERANCE_PIXELS + math.sqrt(0.5)
+    result = []
+    for wrong in (inside & ~dark, ~inside & dark):
+        rows, columns = np.nonzero(wrong)
+        count = 0
+        for start in range(0, rows.size, 2000):
+            part = slice(start, start + 2000)
+            points = image[rows[part], columns[part]]
+            pixel = 1 / (focal * norm[rows[part], columns[part]] * (1 + norm[rows[part], columns[part]]))
+            count += int((np.abs(points[:, None] - contour[None, :]).min(axis=1) > allowed * pixel).sum())
+            if count > 10000:
+                break  # Ya no hay duda.
+        result.append(count)
+    return result[0], result[1]
 
 
 def main() -> int:
@@ -101,10 +156,9 @@ def main() -> int:
     if min(map(abs, expected)) >= width / 2:
         print("Ningún borde cae dentro de la imagen: no se ha comprobado nada")
         return 1
-    gaps = rows_with_gaps(image)
-    if gaps:
-        print(f"Hay luz dentro de la sombra en {gaps} filas")
-    return int(max(errors) > TOLERANCE_PIXELS or gaps > 0)
+    light, shadow = misplaced_pixels(image < 128, fov, shadow_contour(spin, distance, velocity))
+    print(f"contorno completo: {light} píxeles con luz dentro de la sombra y {shadow} con sombra fuera")
+    return int(max(errors) > TOLERANCE_PIXELS or light > 0 or shadow > 0)
 
 
 if __name__ == "__main__":

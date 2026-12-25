@@ -18,6 +18,9 @@ foreach ($linea in Get-Content $Lista -Encoding UTF8 | Where-Object { $_.Trim() 
     $nombre, $preajuste, $pistas = $linea.Split('|').Trim()
     $carpeta = "$raiz/$nombre"
     New-Item -ItemType Directory -Force $carpeta | Out-Null
+    # Los fotogramas de una toma anterior harían pasar por buena una que no ha grabado nada.
+    $esFotograma = { $_.Name -match '^\d{5}\.png$' }
+    Get-ChildItem $carpeta -Filter *.png | Where-Object $esFotograma | Remove-Item
     $log = Join-Path $ProjectRoot "Saved\Logs\toma_$nombre.log"
     $ordenes = "DisableAllScreenMessages, bh.Preset $preajuste, bh.Film $carpeta $Fotogramas $Muestras $pistas quit"
     $proceso = Start-Process $Editor -PassThru -ArgumentList @(
@@ -28,7 +31,7 @@ foreach ($linea in Get-Content $Lista -Encoding UTF8 | Where-Object { $_.Trim() 
         $proceso.Kill()
         throw "La toma $nombre superó $LimiteSegundos s; revisa $log"
     }
-    $total = @(Get-ChildItem $carpeta -Filter *.png).Count
+    $total = @(Get-ChildItem $carpeta -Filter *.png | Where-Object $esFotograma).Count
     if ($total -ne $Fotogramas) { throw "La toma $nombre tiene $total de $Fotogramas fotogramas; revisa $log" }
     Write-Output "Toma: $carpeta ($total fotogramas)"
 }
