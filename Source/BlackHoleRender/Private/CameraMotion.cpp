@@ -112,21 +112,23 @@ namespace
 
 namespace CameraMotion
 {
-	double MinRadius(ECameraMotion Motion, double Tilt, double Spin)
+	double MinRadius(ECameraMotion Motion, const FPhase& Phase, double Spin)
 	{
 		if (Motion == ECameraMotion::Still)
 		{
 			return MinStillRadius;
 		}
 		const double MaxGamma = 1.0 / FMath::Sqrt(1.0 - MaxOrbitSpeed * MaxOrbitSpeed);
+		// El límite de la órbita se fija en su extremo, para que no cambie al recorrerla; la caída no cambia de colatitud.
+		const double Theta = Motion == ECameraMotion::Fall ? Phase.Theta() : Phase.Tilt;
 		const auto IsAllowed = [&](double R)
 		{
-			const FLocalMetric G = EvaluateMetric(R, Tilt, Spin);
+			const FLocalMetric G = EvaluateMetric(R, Theta, Spin);
 			if (Motion == ECameraMotion::Fall)
 			{
 				return G.Lapse * MaxFallGamma >= 1.0;
 			}
-			const FOrbitConstants Orbit = MakeOrbit(R, Tilt, Spin);
+			const FOrbitConstants Orbit = MakeOrbit(R, Phase.Tilt, Spin);
 			return Orbit.bExists && OrbitGamma(Orbit, G) <= MaxGamma;
 		};
 		// La velocidad crece hacia dentro, y a 6 M ninguno de los dos movimientos llega a su límite.
@@ -138,6 +140,14 @@ namespace CameraMotion
 			(IsAllowed(Middle) ? Outer : Inner) = Middle;
 		}
 		return Outer;
+	}
+
+	int32 TraceSteps(ECameraMotion Motion, double Radius, const FPhase& Phase, double Spin, int32 MaxSteps)
+	{
+		// La caída no pasa de ese mismo límite, y hasta ahí bastan los pasos de siempre.
+		const bool bNearHorizon = Motion == ECameraMotion::Orbit
+			&& EvaluateMetric(Radius, Phase.Theta(), Spin).Lapse * MaxFallGamma < 1.0;
+		return bNearHorizon ? FMath::CeilToInt32(NearHorizonStepFactor * MaxSteps) : MaxSteps;
 	}
 
 	FVector3d LocalVelocity(ECameraMotion Motion, double R, const FPhase& Phase, double Spin)
@@ -178,7 +188,7 @@ namespace CameraMotion
 		constexpr double StepAngle = 0.02;
 		constexpr double StepFraction = 0.02; // De la distancia al horizonte.
 		const double Horizon = Kerr::HorizonRadius(Spin);
-		const double Stop = MinRadius(Motion, Point.Phase.Tilt, Spin);
+		const double Stop = MinRadius(Motion, Point.Phase, Spin);
 		FPoint Result = Point;
 		double Remaining = DeltaTime;
 		while (Remaining > 0.0 && (Motion == ECameraMotion::Orbit || Result.Radius > Stop))

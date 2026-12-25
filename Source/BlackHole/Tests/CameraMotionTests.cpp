@@ -77,7 +77,7 @@ bool FMotionTetradTest::RunTest(const FString& Parameters)
 		for (const double Spin : { 0.0, 0.9, -0.998 })
 		{
 			const FPhase Phase{ 1.0, 0.7 };
-			const double R = 1.05 * MinRadius(Motion, Phase.Tilt, Spin); // Con a = 0,9, la caída está ya en la ergosfera.
+			const double R = 1.05 * MinRadius(Motion, Phase, Spin); // Con a = 0,9, la caída está ya en la ergosfera.
 			const KerrGeodesic::FTetrad T = MakeLocalTetrad(Motion, R, Phase, Spin);
 			const FVector4d Legs[4] = { T.Time, T.Forward, T.Right, T.Up };
 			for (int32 I = 0; I < 4; ++I)
@@ -208,7 +208,7 @@ bool FMotionFallTest::RunTest(const FString& Parameters)
 	{
 		const FPhase Phase{ 0.9, 0.0 };
 		const FPoint End = Advance(ECameraMotion::Fall, { 20.0, 0.0, Phase }, Spin, 1000.0);
-		TestEqual(TEXT("Se detiene antes del horizonte"), End.Radius, MinRadius(ECameraMotion::Fall, Phase.Tilt, Spin), 1e-12);
+		TestEqual(TEXT("Se detiene antes del horizonte"), End.Radius, MinRadius(ECameraMotion::Fall, Phase, Spin), 1e-12);
 		TestTrue(TEXT("y cerca de él"), End.Radius > Kerr::HorizonRadius(Spin) && End.Radius < 1.3 * Kerr::HorizonRadius(Spin));
 		const KerrGeodesic::FTetrad T = MakeLocalTetrad(ECameraMotion::Fall, End.Radius, Phase, Spin);
 		TestEqual(TEXT("Energía"), -T.Time.X, 1.0, 1e-9);
@@ -231,12 +231,12 @@ bool FMotionFallTest::RunTest(const FString& Parameters)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMotionLimitsTest, "BlackHole.Movimiento.Limites", MotionTestFlags)
 bool FMotionLimitsTest::RunTest(const FString& Parameters)
 {
-	TestEqual(TEXT("Órbita, a = 0: 1 / sqrt(r - 2) = 0,9"), MinRadius(ECameraMotion::Orbit, UE_DOUBLE_HALF_PI, 0.0), 2.0 + 1.0 / 0.81, 1e-6);
+	TestEqual(TEXT("Órbita, a = 0: 1 / sqrt(r - 2) = 0,9"), MinRadius(ECameraMotion::Orbit, Equator, 0.0), 2.0 + 1.0 / 0.81, 1e-6);
 	for (const double Spin : { -0.998, -0.5, 0.0, 0.5, 0.9, 0.998 })
 	{
 		for (const double Tilt : { 0.01, 0.8, UE_DOUBLE_HALF_PI })
 		{
-			const double R = MinRadius(ECameraMotion::Orbit, Tilt, Spin);
+			const double R = MinRadius(ECameraMotion::Orbit, { Tilt, 0.0 }, Spin);
 			for (double Factor = 1.0; Factor < 200.0; Factor *= 1.2)
 			{
 				const double Speed = LocalVelocity(ECameraMotion::Orbit, R * Factor, { Tilt, 0.4 }, Spin).Length();
@@ -244,8 +244,23 @@ bool FMotionLimitsTest::RunTest(const FString& Parameters)
 			}
 		}
 		TestTrue(TEXT("Fuera de la órbita del fotón"),
-			MinRadius(ECameraMotion::Orbit, UE_DOUBLE_HALF_PI, Spin) > Kerr::PhotonOrbitRadius(Spin));
+			MinRadius(ECameraMotion::Orbit, Equator, Spin) > Kerr::PhotonOrbitRadius(Spin));
 	}
+
+	// Al soltarse de una órbita inclinada, la caída empieza en cualquier fase: el límite es el de esa colatitud.
+	for (const FPhase& Phase : { FPhase{ 0.3, UE_DOUBLE_HALF_PI }, FPhase{ 0.05, UE_DOUBLE_HALF_PI }, FPhase{ 0.8, 0.7 } })
+	{
+		const FPoint End = Advance(ECameraMotion::Fall, { 20.0, 0.0, Phase }, 0.998, 1000.0);
+		const double Speed = LocalVelocity(ECameraMotion::Fall, End.Radius, Phase, 0.998).Length();
+		TestEqual(TEXT("Factor de Lorentz al detenerse"), 1.0 / FMath::Sqrt(1.0 - Speed * Speed), MaxFallGamma, 1e-6);
+	}
+
+	// Pasos de la GPU: solo la órbita pegada al horizonte necesita más.
+	const auto Steps = [](ECameraMotion Motion, double Spin) { return TraceSteps(Motion, MinRadius(Motion, Equator, Spin), Equator, Spin, 1300); };
+	TestTrue(TEXT("Órbita a espín extremo"), Steps(ECameraMotion::Orbit, 0.998) >= 3122);
+	TestEqual(TEXT("Órbita con a = 0,9"), Steps(ECameraMotion::Orbit, 0.9), 1300);
+	TestEqual(TEXT("Caída"), Steps(ECameraMotion::Fall, 0.998), 1300);
+	TestEqual(TEXT("Quieta"), TraceSteps(ECameraMotion::Still, MinStillRadius, Equator, 0.998, 1300), 1300);
 
 	// Con la vista de geodésicas abierta, el espín puede dejar al observador dentro del horizonte.
 	KerrGeodesic::FObserver Observer;
@@ -254,7 +269,7 @@ bool FMotionLimitsTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Se aparta"), KerrGeodesic::MakeObserverTetrad(Observer, 0.0).Position.Length(), 2.0 / (1.0 - 1.0 / 36.0), 1e-9);
 
 	// En la ergosfera hay rayos sin energía positiva en el infinito: no se dibujan, y los demás acaban en algún sitio.
-	Observer.Position = FVector3d(MinRadius(ECameraMotion::Fall, UE_DOUBLE_HALF_PI, 0.998), 0.0, 0.0);
+	Observer.Position = FVector3d(MinRadius(ECameraMotion::Fall, Equator, 0.998), 0.0, 0.0);
 	KerrGeodesic::FFanSettings Fan;
 	Fan.Spin = 0.998;
 	Fan.HalfAngle = 1.0;

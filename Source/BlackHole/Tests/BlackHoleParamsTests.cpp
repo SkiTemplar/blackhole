@@ -115,3 +115,30 @@ bool FRealBrightnessTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("El modo científico mantiene el disco opaco"), Params.DiskOpacity(), 1.0);
 	return true;
 }
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAnimatedTest, "BlackHole.Acabado.Animacion", LookTestFlags)
+bool FAnimatedTest::RunTest(const FString& Parameters)
+{
+	FBlackHoleParams Params;
+	TestTrue(TEXT("El disco inicial gira"), Params.Effective().IsAnimated());
+	Params.EddingtonRatio = FBlackHoleParams::MinEddingtonRatio;
+	TestFalse(TEXT("Un disco transparente no se ve girar"), Params.Effective().IsAnimated());
+	Params.JetStrength = 0.5;
+	TestTrue(TEXT("Los chorros sí"), Params.Effective().IsAnimated());
+
+	FBlackHoleParams Gas;
+	Gas.bThickGas = true;
+	TestTrue(TEXT("Gas con grumos"), Gas.Effective().IsAnimated());
+	Gas.Turbulence = 0.0;
+	TestFalse(TEXT("Los filamentos no son del gas"), Gas.Effective().IsAnimated());
+	TestFalse(TEXT("Con el tiempo parado, nada"), FBlackHoleParams().ForFilm().IsAnimated());
+
+	// El modo científico hace opaco el disco: aunque no cambie nada más, hay que empezar a acumular de cero.
+	FBlackHoleParams Faint;
+	Faint.EddingtonRatio = FBlackHoleParams::MinEddingtonRatio;
+	Faint.Turbulence = Faint.DiskDetail = 0.0;
+	FBlackHoleParams Scientific = Faint;
+	Scientific.bScientific = true;
+	TestTrue(TEXT("Otra opacidad, otra imagen"), Faint.Effective().TraceKey() != Scientific.Effective().TraceKey());
+	return true;
+}

@@ -278,7 +278,7 @@ float3 ShadeJet(float3 X, float3 Q, float TravelTime, float LocalEnergy)
 	const float Spine = exp(-7.0f * Rho * Rho) * Knots;
 	const float Fade = smoothstep(HorizonRadius, HorizonRadius + 2.0f, R) * (1.0f - smoothstep(0.35f * JetLength, JetLength, Height));
 	const float Density = Fade / (1.0f + 0.12f * Height);
-	// Sincrotrón ópticamente fino: la intensidad va con g^(2 + alfa), alfa = 0,7.
+	// Sincrotrón ópticamente fino: g^(2 + alfa), alfa = 0,7, por la longitud que mide la cámara.
 	return float3(0.55f, 0.78f, 1.35f) * (JetGain * JetScale * Density * (Sheath + Spine) * pow(max(Shift, 0.0f), 2.7f));
 }
 
@@ -342,9 +342,9 @@ void MarchGas(float3 X, float3 Q, float Lambda, float H, float TravelTime, float
 	{
 		Gas = EvaluateGas(R, CosTheta, Seen, GasTurbulence(X, R, Flow.Omega, SimulationTime - TravelTime));
 	}
-	const float Passed = exp(-Gas.y * Length);
-	Intensity += Transmittance * (1.0f - Passed) * Gas.x / Seen;
-	Transmittance *= Passed;
+	const float Depth = Gas.y * Length;
+	Intensity += Transmittance * GasAbsorbed(Depth) * Gas.x / Seen;
+	Transmittance *= exp(-Depth);
 }
 
 /** Constante de Carter del rayo, con E = 1. */
@@ -413,7 +413,8 @@ float3 TracePixel(float2 Ndc, out float GasIntensity)
 			&& min(length(X0.xy), length(X.xy)) < 1.8f * JetWidth(JetLength) + length(X - X0))
 		{
 			const int NumSamples = 6;
-			const float SampleLength = length(X - X0) / NumSamples;
+			// Longitud que mide la cámara: su energía por el incremento afín. Con otra, el Doppler de su velocidad queda corto.
+			const float SampleLength = (bFrequencyShift ? LocalEnergy : 1.0f) * H / NumSamples;
 			for (int I = 0; I < NumSamples; ++I)
 			{
 				const float S = (I + 0.5f) / NumSamples;

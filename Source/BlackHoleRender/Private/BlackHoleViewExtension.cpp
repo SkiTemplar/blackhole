@@ -224,7 +224,7 @@ void FBlackHoleViewExtension::SetupView(FSceneViewFamily& InViewFamily, FSceneVi
 	NewFrame.DiskTemperatures = DiskTemperatures;
 	NewFrame.GrainSeed = GrainSeed;
 	NewFrame.Diagram = Diagram;
-	NewFrame.bValid = !Diagram && Position.Length() >= CameraMotion::MinRadius(Params.CameraMotion, CameraPhase.Tilt, Params.Spin) - RadiusTolerance;
+	NewFrame.bValid = !Diagram && Position.Length() >= CameraMotion::MinRadius(Params.CameraMotion, CameraPhase, Params.Spin) - RadiusTolerance;
 	NewFrame.bResetHistory = !bHasLastFrame || bTraceChanged || CameraPhase != LastCameraPhase || !ViewProjection.Equals(LastViewProjection, 1e-6);
 
 	if (NewFrame.bValid)
@@ -248,6 +248,7 @@ void FBlackHoleViewExtension::SetupView(FSceneViewFamily& InViewFamily, FSceneVi
 		// La cámara quieta nunca está tan cerca del horizonte como para necesitarlo.
 		NewFrame.StartStep = Params.CameraMotion == ECameraMotion::Still
 			? UE_BIG_NUMBER : float(KerrGeodesic::StartStepLength(Position.Length(), Params.Spin));
+		NewFrame.MaxSteps = CameraMotion::TraceSteps(Params.CameraMotion, Position.Length(), CameraPhase, Params.Spin, Params.MaxSteps);
 		constexpr double NearRadius = 5.0; // Más lejos, ningún rayo tiene energía casi nula en el infinito.
 		NewFrame.ForbiddenRadius = Params.CameraMotion != ECameraMotion::Still && Position.Length() < NearRadius
 			? float(Position.Length()) : UE_BIG_NUMBER;
@@ -348,8 +349,7 @@ FScreenPassTexture FBlackHoleViewExtension::Render_RenderThread(FRDGBuilder& Gra
 	const FBlackHoleParams& P = Frame.Params;
 	const FGlobalShaderMap* ShaderMap = GetGlobalShaderMap(View.GetFeatureLevel());
 
-	const bool bDiskAnimated = P.bShowDisk && (P.Turbulence > 0.0 || P.DiskDetail > 0.0);
-	const bool bAnimated = !P.bSilhouette && P.TimeRate > 0.0 && (bDiskAnimated || P.JetStrength > 0.0);
+	const bool bAnimated = P.IsAnimated();
 	if (Frame.bResetHistory || !History || History->GetDesc().Extent != Size)
 	{
 		HistorySamples = 0;
@@ -383,7 +383,7 @@ FScreenPassTexture FBlackHoleViewExtension::Render_RenderThread(FRDGBuilder& Gra
 	Trace->StepScale = float(P.StepScale);
 	Trace->StartStep = Frame.StartStep;
 	Trace->ForbiddenRadius = Frame.ForbiddenRadius;
-	Trace->MaxSteps = P.MaxSteps;
+	Trace->MaxSteps = Frame.MaxSteps;
 	Trace->DiskInnerRadius = float(Kerr::IscoRadius(P.Spin));
 	Trace->DiskOuterRadius = float(P.DiskOuterRadius);
 	Trace->SimulationTime = Frame.SimulationTime;

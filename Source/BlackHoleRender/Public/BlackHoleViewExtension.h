@@ -22,6 +22,7 @@ struct FBlackHoleFrame
 	float EscapeRadius = 0.0f;
 	float StartStep = 0.0f;
 	float ForbiddenRadius = 0.0f;
+	int32 MaxSteps = 0;
 	float SimulationTime = 0.0f;
 	float JetScale = 0.0f;
 	float ReferenceLogLuminance = 0.0f;

@@ -58,14 +58,14 @@ double ABlackHoleOrbitPawn::GetMinDistance() const
 	const FBlackHoleParams& Params = GetWorld()->GetSubsystem<UBlackHoleSubsystem>()->GetParams();
 	return IsDiagramMode() || Params.CameraMotion == ECameraMotion::Still
 		? MinDistance
-		: CameraMotion::MinRadius(Params.CameraMotion, Orbit.Phase.Tilt, Params.Spin);
+		: CameraMotion::MinRadius(Params.CameraMotion, Orbit.Phase, Params.Spin);
 }
 
 double ABlackHoleOrbitPawn::GetLocalSpeed() const
 {
 	const FBlackHoleParams& Params = GetWorld()->GetSubsystem<UBlackHoleSubsystem>()->GetParams();
 	const FOrbit& Observer = IsDiagramMode() ? ObserverOrbit : Orbit;
-	const double Radius = FMath::Max(Observer.Distance, CameraMotion::MinRadius(Params.CameraMotion, Observer.Phase.Tilt, Params.Spin));
+	const double Radius = FMath::Max(Observer.Distance, CameraMotion::MinRadius(Params.CameraMotion, Observer.Phase, Params.Spin));
 	return CameraMotion::LocalVelocity(Params.CameraMotion, Radius, Observer.Phase, Params.Spin).Length();
 }
 
@@ -73,7 +73,7 @@ double ABlackHoleOrbitPawn::GetClockRate() const
 {
 	const FBlackHoleParams& Params = GetWorld()->GetSubsystem<UBlackHoleSubsystem>()->GetParams();
 	const FOrbit& Observer = IsDiagramMode() ? ObserverOrbit : Orbit;
-	const double Radius = FMath::Max(Observer.Distance, CameraMotion::MinRadius(Params.CameraMotion, Observer.Phase.Tilt, Params.Spin));
+	const double Radius = FMath::Max(Observer.Distance, CameraMotion::MinRadius(Params.CameraMotion, Observer.Phase, Params.Spin));
 	return CameraMotion::ClockRate(Params.CameraMotion, Radius, Observer.Phase, Params.Spin);
 }
 

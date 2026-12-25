@@ -77,7 +77,7 @@ así que dos tomas iguales salen idénticas: `Tools/comparar_tomas.py <carpeta> 
   así que fuera del ecuador la cámara sube y baja, y con espín el plano precesa. Llega hasta donde su velocidad es 0,9 c, algo por
   fuera de la órbita del fotón. Dentro de la ISCO la órbita existe, pero es inestable.
 - **En caída** (2): momento angular nulo, desde el reposo en el infinito. **No cruza el horizonte**: se detiene al llegar a 0,986 c, entre 1,03 (sin espín) y
-  1,26 veces su radio (espín 0,998). Más cerca, la simple precisión de la GPU ya desvía el borde de la sombra más de un píxel. Además,
+  1,27 veces su radio (espín 0,998). Más cerca, la simple precisión de la GPU ya desvía el borde de la sombra más de un píxel. Además,
   el trazado sigue el rayo hacia atrás en el tiempo, con unas coordenadas que no contienen el interior del agujero, y en el horizonte
   los momentos de los fotones divergen. Cruzarlo exigiría integrar en otras coordenadas.
 

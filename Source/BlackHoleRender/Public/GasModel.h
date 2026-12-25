@@ -59,6 +59,9 @@ namespace GasModel
 	/** Energía que mide el gas, con E = 1 en el infinito, para el fotón real cuyo rayo trazado es State. */
 	BLACKHOLERENDER_API double EmittedEnergy(const KerrGeodesic::FState& State, double Spin, const FFlow& Flow);
 
+	/** Réplica exacta de GasAbsorbed: 1 - exp(-Depth) en simple precisión, también con el gas tenue. */
+	BLACKHOLERENDER_API float Absorbed(float Depth);
+
 	/** Intensidad típica del anillo: la que se pinta como 1. */
 	BLACKHOLERENDER_API double ReferenceIntensity(const FGas& Gas);
 

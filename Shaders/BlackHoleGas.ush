@@ -58,6 +58,12 @@ float2 EvaluateGas(float R, float CosTheta, float FrequencyRatio, float DensityF
 	return float2(Theta, GasOpacityScale * Density * Emission / (Theta * Theta * Theta * FrequencyRatio));
 }
 
+/** 1 - exp(-Depth). Con el gas tenue, la resta en simple precisión pierde todas las cifras. */
+float GasAbsorbed(float Depth)
+{
+	return Depth < 1e-2f ? Depth * (1.0f - Depth * (0.5f - Depth / 6.0f)) : 1.0f - exp(-Depth);
+}
+
 /** Color falso: el gas brilla en ondas de radio, invisibles para el ojo. */
 float3 GasColor(float Intensity)
 {

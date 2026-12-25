@@ -65,6 +65,9 @@ struct FBlackHoleParams
 	/** Opacidad ilustrativa del disco: se vuelve transparente cuando apenas queda gas. */
 	BLACKHOLERENDER_API double DiskOpacity() const;
 
+	/** Cierto si la imagen cambia con el tiempo aunque la cámara no se mueva: entonces no se pueden acumular muchas muestras. */
+	BLACKHOLERENDER_API bool IsAnimated() const;
+
 	/** Copia sin lo que se aplica después del trazado: si no cambia, la acumulación sigue siendo válida. */
 	BLACKHOLERENDER_API FBlackHoleParams TraceKey() const;
 };

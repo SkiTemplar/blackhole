@@ -84,6 +84,11 @@ namespace GasModel
 		return Rotation + FMath::Sqrt(Radial / SigmaDelta) * PhotonRadial;
 	}
 
+	float Absorbed(float Depth)
+	{
+		return Depth < 1e-2f ? Depth * (1.0f - Depth * (0.5f - Depth / 6.0f)) : 1.0f - FMath::Exp(-Depth);
+	}
+
 	double ReferenceIntensity(const FGas& Gas)
 	{
 		const FSample Sample = Evaluate(Gas, ReferenceRadius, 0.0, 1.0);

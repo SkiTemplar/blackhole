@@ -79,11 +79,18 @@ double FBlackHoleParams::DiskOpacity() const
 		: FMath::SmoothStep(FMath::LogX(10.0, MinEddingtonRatio), FMath::LogX(10.0, OpaqueRatio), FMath::LogX(10.0, EddingtonRatio));
 }
 
+bool FBlackHoleParams::IsAnimated() const
+{
+	// Los filamentos son del disco fino, que sin apenas gas es transparente; el gas grueso solo tiene turbulencia.
+	constexpr double MinVisibleOpacity = 1.0e-3; // Por el redondeo, sin gas no sale cero exacto.
+	const bool bDiskMoves = bThickGas ? Turbulence > 0.0 : DiskOpacity() > MinVisibleOpacity && (Turbulence > 0.0 || DiskDetail > 0.0);
+	return !bSilhouette && TimeRate > 0.0 && ((bShowDisk && bDiskMoves) || JetStrength > 0.0);
+}
+
 FBlackHoleParams FBlackHoleParams::TraceKey() const
 {
 	const FBlackHoleParams Defaults;
 	FBlackHoleParams Result = *this;
-	Result.bScientific = Defaults.bScientific;
 	Result.ExposureEV = Defaults.ExposureEV;
 	Result.bAutoExposure = Defaults.bAutoExposure;
 	Result.BloomStrength = Defaults.BloomStrength;

@@ -4,6 +4,8 @@
 #include "KerrPhysics.h"
 #include "Misc/AutomationTest.h"
 
+#include <cmath>
+
 namespace
 {
 	constexpr EAutomationTestFlags GasTestFlags = EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter;
@@ -231,6 +233,17 @@ bool FGasImageTest::RunTest(const FString& Parameters)
 		TestEqual(FString(O.Preset) + TEXT(": diámetro del anillo"), Ring.Diameter * Angle, O.Diameter, O.Error);
 		TestTrue(FString(O.Preset) + TEXT(": el centro es oscuro"), Ring.Depression < 0.5);
 		TestEqual(FString(O.Preset) + TEXT(": haz de 20 microsegundos"), Preset->Params.BeamWidth * Angle, 20.0, 0.5);
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGasAbsorbedTest, "BlackHole.Gas.Tenue", GasTestFlags)
+bool FGasAbsorbedTest::RunTest(const FString& Parameters)
+{
+	for (double Depth = 1.0e-12; Depth < 20.0; Depth *= 1.7)
+	{
+		const double Exact = -std::expm1(-double(float(Depth)));
+		TestEqual(FString::Printf(TEXT("Profundidad óptica %g"), Depth), GasModel::Absorbed(float(Depth)) / Exact, 1.0, 1e-5);
 	}
 	return true;
 }

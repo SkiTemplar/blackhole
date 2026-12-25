@@ -57,7 +57,7 @@ namespace KerrGeodesic
 	FTetrad MakeObserverTetrad(const FObserver& Observer, double Spin)
 	{
 		const double R = Observer.Position.Length();
-		const double MinR = CameraMotion::MinRadius(Observer.Motion, Observer.Phase.Tilt, Spin);
+		const double MinR = CameraMotion::MinRadius(Observer.Motion, Observer.Phase, Spin);
 		return CameraMotion::MakeTetrad(Observer.Motion, Observer.Phase, R < MinR ? Observer.Position * (MinR / R) : Observer.Position,
 			Observer.Forward, Observer.Right, Observer.Up, Spin);
 	}
